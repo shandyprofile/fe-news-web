@@ -20,7 +20,6 @@ RUN groupadd --system appuser \
 
 COPY pyproject.toml uv.lock ./
 COPY app ./app
-COPY config ./config
 RUN uv sync --locked --no-dev \
     && /opt/venv/bin/playwright install chromium --with-deps || true
 

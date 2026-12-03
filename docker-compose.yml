@@ -5,8 +5,7 @@ services:
       target: base
     init: true
     env_file:
-      - path: .env
-        required: false
+      - .env
     environment:
       APP_ENV: ${APP_ENV:-development}
       APP_DEBUG: ${APP_DEBUG:-}

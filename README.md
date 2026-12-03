@@ -29,7 +29,7 @@ Apply database migrations (if needed):
 
 ```bash
 alembic upgrade head
-```
+``` 
 
 Start the development server:
 
@@ -39,11 +39,15 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 3000 --env-file .env
 
 ## Running with Docker Compose
 
-```bash
+```bash 
 docker compose up --build
 ```
 
 Health check endpoint: `GET /api/v1/health`
+
+```
+curl -i http://localhost:3000/api/v1/health
+```
 
 ## Testing
 
