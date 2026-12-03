@@ -32,15 +32,37 @@ def _resolve_image_reference(
         return cleaned
 
     if job_dir is not None and upload_dir is not None and job_id:
-        candidate = Path(cleaned)
-        if not candidate.is_absolute():
-            candidate = (job_dir / candidate).resolve()
-        if candidate.is_file() and candidate.is_relative_to(job_dir.resolve()):
-            target_dir = upload_dir / "images" / job_id
+        resolved_job_dir = job_dir.resolve()
+        resolved_upload_dir = upload_dir.resolve()
+        raw_path = Path(cleaned)
+        candidates = (
+            [raw_path.resolve()]
+            if raw_path.is_absolute()
+            else [
+                (resolved_job_dir / raw_path).resolve(),
+                (resolved_job_dir.parent / raw_path).resolve(),
+                (resolved_job_dir.parent.parent / raw_path).resolve(),
+                raw_path.resolve(),
+            ]
+        )
+        candidate = next(
+            (
+                item
+                for item in candidates
+                if item.is_file() and item.is_relative_to(resolved_job_dir)
+            ),
+            None,
+        )
+        if candidate is not None:
+            target_dir = resolved_upload_dir / "images" / job_id
             target_dir.mkdir(parents=True, exist_ok=True)
-            dest = target_dir / candidate.name
+            dest_name = candidate.name
+            dest = target_dir / dest_name
+            if dest.exists() and dest.resolve() != candidate:
+                dest_name = f"{candidate.parent.name}_{candidate.name}"
+                dest = target_dir / dest_name
             shutil.copy2(candidate, dest)
-            return f"/images/{job_id}/{candidate.name}"
+            return f"/images/{job_id}/{dest_name}"
     return cleaned
 
 
@@ -235,9 +257,11 @@ class InternalCrawlPipeline:
                 code="OPENAI_KEY_MISSING",
             )
 
-        job_dir = self._jobs_dir / job_id
+        job_dir = (self._jobs_dir / job_id).resolve()
+        upload_dir = self._upload_dir.resolve()
+        seen_cache_path = self._seen_cache_path.resolve()
         job_dir.mkdir(parents=True, exist_ok=True)
-        self._seen_cache_path.parent.mkdir(parents=True, exist_ok=True)
+        seen_cache_path.parent.mkdir(parents=True, exist_ok=True)
 
         sources_path = job_dir / "sources.json"
         sources_path.write_text(
@@ -250,7 +274,7 @@ class InternalCrawlPipeline:
             sources=sources,
             job_dir=job_dir,
             config_dir=self._config_dir,
-            seen_cache_path=self._seen_cache_path,
+            seen_cache_path=seen_cache_path,
             api_key=resolved_api_key,
             llm_model_override=self._llm_model,
             hours=hours,
@@ -263,7 +287,7 @@ class InternalCrawlPipeline:
         final_data = _read_output_directory(
             summaries_dir,
             job_dir=job_dir,
-            upload_dir=self._upload_dir,
+            upload_dir=upload_dir,
             job_id=job_id,
         )
         total_files = sum(len(items) for items in final_data.values())

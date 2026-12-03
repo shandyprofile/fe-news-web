@@ -27,7 +27,7 @@ services:
       AUTH_TOKEN_AUDIENCE: ${AUTH_TOKEN_AUDIENCE:-fe-news-web-clients}
       AUTH_TOKEN_LIFETIME_SECONDS: ${AUTH_TOKEN_LIFETIME_SECONDS:-28800}
     ports:
-      - "127.0.0.1:${APP_PORT:-3000}:3000"
+      - "${APP_PORT:-3000}:3000"
     volumes:
       - ./data:/app/data
       - ./uploads:/app/uploads

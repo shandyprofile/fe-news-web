@@ -160,6 +160,45 @@ def test_summary_parser_supports_legacy_and_header_formats(tmp_path: Path) -> No
     assert empty_parsed["images"] == []
 
 
+def test_summary_parser_resolves_cwd_relative_job_image_paths_and_collisions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    job_id = "722e8261e4064d6f"
+    job_dir = tmp_path / "data" / "jobs" / job_id
+    art1 = job_dir / "tmp" / "outputs" / "images" / "fschool_news_10"
+    art2 = job_dir / "tmp" / "outputs" / "images" / "fschool_news_11"
+    art1.mkdir(parents=True)
+    art2.mkdir(parents=True)
+    (art1 / "img_01.webp").write_bytes(b"webp-10")
+    (art2 / "img_01.webp").write_bytes(b"webp-11")
+    upload_dir = tmp_path / "uploads"
+
+    text1 = (
+        "Title: Article 10\n"
+        "URL: https://example.edu.vn/10\n\n"
+        "Body 10.\n\n"
+        "Images:\n"
+        f"- data/jobs/{job_id}/tmp/outputs/images/fschool_news_10/img_01.webp\n"
+    )
+    text2 = (
+        "Title: Article 11\n"
+        "URL: https://example.edu.vn/11\n\n"
+        "Body 11.\n\n"
+        "Images:\n"
+        f"- data/jobs/{job_id}/tmp/outputs/images/fschool_news_11/img_01.webp\n"
+    )
+
+    p1 = _parse_summary_text(text1, job_dir=job_dir, upload_dir=upload_dir, job_id=job_id)
+    p2 = _parse_summary_text(text2, job_dir=job_dir, upload_dir=upload_dir, job_id=job_id)
+
+    assert p1["thumbnail"] == f"/images/{job_id}/img_01.webp"
+    assert p2["thumbnail"] == f"/images/{job_id}/fschool_news_11_img_01.webp"
+    assert (upload_dir / "images" / job_id / "img_01.webp").read_bytes() == b"webp-10"
+    assert (upload_dir / "images" / job_id / "fschool_news_11_img_01.webp").read_bytes() == b"webp-11"
+
+
 def test_internal_crawl_pipeline_rss_end_to_end_in_process(tmp_path: Path) -> None:
     events: list[tuple[str, str | None, int | None]] = []
 

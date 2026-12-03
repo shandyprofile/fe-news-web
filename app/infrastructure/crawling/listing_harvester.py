@@ -776,9 +776,11 @@ class ListingHarvester:
 
     async def _collect_image_candidates(self, page) -> list[dict]:
         """Return raw image candidates with `src`, `width`, `height`, `score`.
-        Strategy is generic: OG meta + Twitter meta first (publishers set them
-        deliberately), then `<article> img` / `.entry-content img` / large
-        body imgs as a fallback."""
+
+        Uses tiered scoring so featured article images (e.g. `.entry-image`)
+        and OG/Twitter/JSON-LD metadata outrank arbitrary body images, while
+        excluding sidebar/related/navigation containers such as `.post-sidebar`.
+        """
         js = r"""
         () => {
           const out = [];
@@ -791,7 +793,48 @@ class ListingHarvester:
             seen.add(src);
             out.push({src, width: w|0, height: h|0, score, alt: alt||''});
           };
-          // 1. OG / Twitter / schema.org meta (highest priority).
+          const excludeSel = [
+            'aside',
+            '.post-sidebar', '.sidebar', '[class*="sidebar"]',
+            '.related-posts', '.related-articles', '.popular-posts',
+            '.widget', '.post-navigation', '.nav-links',
+            'header', 'footer', 'nav',
+          ].join(', ');
+          const readImgSrc = (img) => (
+            img.currentSrc
+            || img.src
+            || img.getAttribute('data-src')
+            || img.getAttribute('data-lazy-src')
+            || img.getAttribute('data-original')
+            || img.getAttribute('data-srcset')?.split(',')[0]?.trim().split(' ')[0]
+            || img.getAttribute('srcset')?.split(',').pop()?.trim().split(' ')[0]
+            || ''
+          );
+          const readImgDims = (img) => ([
+            img.naturalWidth || img.width || parseInt(img.getAttribute('width') || '0', 10) || 0,
+            img.naturalHeight || img.height || parseInt(img.getAttribute('height') || '0', 10) || 0,
+          ]);
+
+          // 1A. Explicit featured/hero article image containers (highest priority).
+          const featuredSel = [
+            '.entry-image img',
+            '.post-thumbnail img',
+            '.featured-image img',
+            '.single-featured-image img',
+            '.article-thumb img',
+            'figure.wp-block-post-featured-image img',
+          ];
+          featuredSel.forEach((sel, sIdx) => {
+            document.querySelectorAll(sel).forEach((img, i) => {
+              if (img.closest(excludeSel)) return;
+              const src = readImgSrc(img);
+              const [w, h] = readImgDims(img);
+              const bonus = Math.min((w * h) || 0, 500000) / 1000;
+              push(src, w, h, 10000000 - (sIdx * 100 + i) + bonus, img.alt || '');
+            });
+          });
+
+          // 1B. OG / Twitter / schema.org meta.
           const metaSel = [
             'meta[property="og:image:secure_url"]',
             'meta[property="og:image:url"]',
@@ -806,9 +849,10 @@ class ListingHarvester:
           metaSel.forEach((sel, i) => {
             document.querySelectorAll(sel).forEach(el => {
               const v = el.getAttribute('content') || el.getAttribute('href');
-              if (v) push(v, 0, 0, 1000 - i, '');
+              if (v) push(v, 0, 0, 9000000 - i, '');
             });
           });
+
           // 2. JSON-LD `image` (NewsArticle / Article).
           document.querySelectorAll('script[type="application/ld+json"]').forEach(s => {
             try {
@@ -820,8 +864,8 @@ class ListingHarvester:
                 if (obj.image) {
                   const imgs = Array.isArray(obj.image) ? obj.image : [obj.image];
                   imgs.forEach(im => {
-                    if (typeof im === 'string') push(im, 0, 0, 900, '');
-                    else if (im && im.url) push(im.url, im.width|0, im.height|0, 900, '');
+                    if (typeof im === 'string') push(im, 0, 0, 8000000, '');
+                    else if (im && im.url) push(im.url, im.width|0, im.height|0, 8000000, '');
                   });
                 }
                 Object.values(obj).forEach(walk);
@@ -829,13 +873,14 @@ class ListingHarvester:
               walk(d);
             } catch(e) {}
           });
-          // 3. Body imgs. Prefer scopes that signal "article body".
+
+          // 3. Body imgs. Prefer narrow article-body scopes before <article>/<main>.
           const scopes = [
-            'article',
             '[itemprop="articleBody"]',
             '.entry-content', '.post-content', '.article-content',
             '.content-detail', '.detail-content', '.news-detail',
             '.single-content', '.story-body',
+            'article',
             'main',
           ];
           let scopeEl = null;
@@ -846,25 +891,19 @@ class ListingHarvester:
           const root = scopeEl || document.body;
           const imgs = Array.from(root.querySelectorAll('img'));
           imgs.forEach((img, i) => {
-            const src = img.currentSrc
-              || img.src
-              || img.getAttribute('data-src')
-              || img.getAttribute('data-lazy-src')
-              || img.getAttribute('data-original')
-              || img.getAttribute('data-srcset')?.split(',')[0]?.trim().split(' ')[0]
-              || img.getAttribute('srcset')?.split(',').pop()?.trim().split(' ')[0]
-              || '';
-            const w = img.naturalWidth || img.width || parseInt(img.getAttribute('width')||'0',10) || 0;
-            const h = img.naturalHeight || img.height || parseInt(img.getAttribute('height')||'0',10) || 0;
-            // Body imgs: score by area, then by DOM order. Subtract i so
-            // earlier images win ties (lede photo > footer thumbnails).
-            const area = (w*h) || 1;
-            push(src, w, h, area - i, img.alt || '');
+            if (img.closest(excludeSel)) return;
+            const src = readImgSrc(img);
+            const [w, h] = readImgDims(img);
+            // Bounded area score so body imgs never outrank featured/OG tiers.
+            const areaScore = Math.min((w * h) || 1, 500000);
+            push(src, w, h, 1000000 + areaScore - i, img.alt || '');
           });
-          // 4. <picture> sources — sometimes the only place a real src lives.
+
+          // 4. <picture> sources — fallback outside excluded containers.
           document.querySelectorAll('picture source[srcset]').forEach((s, i) => {
+            if (s.closest(excludeSel)) return;
             const cand = s.getAttribute('srcset').split(',').pop().trim().split(' ')[0];
-            push(cand, 0, 0, 500 - i, '');
+            push(cand, 0, 0, 500000 - i, '');
           });
           return out;
         }

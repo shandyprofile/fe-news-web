@@ -15,6 +15,19 @@ from .contracts import (
 )
 
 
+_FEATURED_CATEGORY_NAMES = {"tiêu điểm", "tieu diem"}
+
+
+def _find_featured_category_id(
+    categories: Iterable[ClassificationCategoryInput],
+) -> int | None:
+    """Return the ID of the 'Tiêu điểm' category if present."""
+    for item in categories:
+        if item.category.strip().casefold() in _FEATURED_CATEGORY_NAMES:
+            return item.id
+    return None
+
+
 def prepare_news_for_prompt(
     news: Iterable[ClassificationNewsInput],
     *,
@@ -41,14 +54,22 @@ def build_classification_prompt(
     categories: Iterable[ClassificationCategoryInput],
     news: Iterable[ClassificationNewsInput],
 ) -> str:
-    """Build the Vietnamese classification prompt matching legacy behavior."""
+    """Build the Vietnamese classification prompt with 'Tiêu điểm' prioritized and capped at 1."""
+    category_list = list(categories)
+    featured_id = _find_featured_category_id(category_list)
+    if featured_id is not None:
+        category_list = sorted(
+            category_list,
+            key=lambda item: 0 if item.id == featured_id else 1,
+        )
+
     category_payload = [
         {
             "id": item.id,
             "category": item.category,
             "description": item.description or "",
         }
-        for item in categories
+        for item in category_list
     ]
     news_payload = prepare_news_for_prompt(news)
     return (
@@ -64,7 +85,9 @@ def build_classification_prompt(
         "2. category_id phải tồn tại trong danh sách category.\n"
         "3. confidence phải là số trong khoảng từ 0 đến 1.\n"
         "4. Chỉ trả về JSON hợp lệ theo format bên dưới. Không Markdown và không giải thích.\n"
-        "5. Nếu có category Tiêu Điểm thì chỉ được phân loại 1 tin duy nhất có confidence cao nhất được xếp vào.\n\n"
+        '5. Nếu có category "Tiêu điểm", hãy ưu tiên xem xét và phân loại category "Tiêu điểm" trước: '
+        'chỉ đưa vào DUY NHẤT 1 tin nổi bật, quan trọng nhất có confidence cao nhất; '
+        'tất cả các tin còn lại bắt buộc phân loại vào các category khác.\n\n'
         '{"results":[{"id":1,"category_id":1,"confidence":0.95}]}'
     )
 
@@ -129,9 +152,40 @@ class NewsClassificationService:
         news: Sequence[ClassificationNewsInput],
         categories: Sequence[ClassificationCategoryInput],
     ) -> list[ClassificationResultItem]:
-        """Classify news items against the provided categories."""
+        """Classify news items and enforce at most one item in 'Tiêu điểm'."""
         if not news or not categories:
             return []
+        validated = self._classify_once(news=news, categories=categories)
+
+        featured_id = _find_featured_category_id(categories)
+        if featured_id is None or len(categories) <= 1:
+            return validated
+
+        featured_items = [item for item in validated if item.category_id == featured_id]
+        if len(featured_items) <= 1:
+            return validated
+
+        winner = max(featured_items, key=lambda item: item.confidence)
+        overflow_ids = {item.id for item in featured_items if item.id != winner.id}
+        overflow_news = [item for item in news if item.id in overflow_ids]
+        non_featured_categories = [cat for cat in categories if cat.id != featured_id]
+
+        reclassified = self._classify_once(
+            news=overflow_news,
+            categories=non_featured_categories,
+        )
+        reclassified_by_id = {item.id: item for item in reclassified}
+        return [
+            reclassified_by_id.get(item.id, item)
+            for item in validated
+        ]
+
+    def _classify_once(
+        self,
+        *,
+        news: Sequence[ClassificationNewsInput],
+        categories: Sequence[ClassificationCategoryInput],
+    ) -> list[ClassificationResultItem]:
         prompt = build_classification_prompt(categories, news)
         payload = self._llm_client.classify_json(
             system_prompt="You return only valid JSON.",
