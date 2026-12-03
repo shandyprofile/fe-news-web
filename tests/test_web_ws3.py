@@ -1,0 +1,335 @@
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.application.ports.repositories import CreateNewsInput, NewUserInput
+from app.bootstrap import configure_database, configure_unit_of_work
+from app.config import Settings
+from app.infrastructure.persistence.database import build_engine, dispose_engine
+from app.infrastructure.security.argon2_password_hasher import Argon2idPasswordHasher
+from app.main import create_app
+
+APP_ROOT = Path(__file__).resolve().parents[1]
+TEST_SECRET = "ws3-test-signing-secret-with-at-least-32-bytes"
+
+
+def _png_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), color=(10, 120, 200)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.fixture
+def ws3_client(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[TestClient, Settings]:
+    db_path = tmp_path / "ws3-web.db"
+    database_url = f"sqlite:///{db_path}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+    engine = build_engine(database_url, create_if_missing=True)
+    with engine.connect():
+        pass
+    dispose_engine(engine)
+
+    alembic_cfg = Config(str(APP_ROOT / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(APP_ROOT / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", database_url)
+    command.upgrade(alembic_cfg, "head")
+
+    settings = Settings(
+        environment="test",
+        debug=False,
+        database_url=database_url,
+        database_create_if_missing=False,
+        upload_dir=tmp_path / "uploads",
+        auth_signing_secret=TEST_SECRET,
+    )
+    hasher = Argon2idPasswordHasher()
+    app_engine, sf = configure_database(settings)
+    uow = configure_unit_of_work(sf)
+    with uow:
+        uow.users.create(
+            NewUserInput(
+                username="admin_user",
+                password_hash=hasher.hash("AdminPass!1"),
+                role="admin",
+                enabled=True,
+            )
+        )
+        uow.users.create(
+            NewUserInput(
+                username="staff_user",
+                password_hash=hasher.hash("StaffPass!1"),
+                role="staff",
+                enabled=True,
+            )
+        )
+        uow.commit()
+    dispose_engine(app_engine)
+
+    with TestClient(create_app(settings=settings)) as client:
+        yield client, settings
+
+
+def _login_form(client: TestClient, username: str, password: str) -> str:
+    resp = client.post(
+        "/login",
+        data={"username": username, "password": password},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    csrf = client.cookies.get("news_csrf")
+    assert csrf
+    return csrf
+
+
+def test_auth_redirects_role_gates_and_logout_csrf(
+    ws3_client: tuple[TestClient, Settings],
+) -> None:
+    client, _ = ws3_client
+
+    for protected in ("/", "/manual-news/", "/setting-sites/", "/fe-news/", "/crawling/"):
+        r = client.get(protected, follow_redirects=False)
+        assert r.status_code == 303
+        assert r.headers["location"] == "/login"
+
+    assert client.get("/login").status_code == 200
+
+    # Staff login redirects to /manual-news and cannot access admin pages
+    staff_csrf = _login_form(client, "staff_user", "StaffPass!1")
+    for admin_path in (
+        "/setting-sites/",
+        "/categories-filter/",
+        "/news-management/",
+        "/fe-news/",
+        "/crawling/",
+        "/user-management/",
+    ):
+        r = client.get(admin_path, follow_redirects=False)
+        assert r.status_code == 303
+        assert r.headers["location"] == "/manual-news"
+
+    assert client.post("/logout", data={}, follow_redirects=False).status_code == 403
+    logout = client.post("/logout", data={"csrf_token": staff_csrf}, follow_redirects=False)
+    assert logout.status_code == 303
+    assert logout.headers["location"] == "/login"
+
+
+def test_sites_categories_uploads_and_users_ssr_flows(
+    ws3_client: tuple[TestClient, Settings],
+) -> None:
+    client, _ = ws3_client
+    csrf = _login_form(client, "admin_user", "AdminPass!1")
+
+    # Legacy static images resolve
+    for path in (
+        "/images/fe_new_default.png",
+        "/images/Logo_FPT_University.svg",
+        "/images/categories/banner.png",
+        "/images/categories/footer.png",
+    ):
+        assert client.get(path).status_code == 200
+
+    # Site create / toggle / edit / delete
+    assert client.post("/setting-sites/create", data={"name": "Bad"}, follow_redirects=False).status_code == 403
+    r = client.post(
+        "/setting-sites/create",
+        data={
+            "csrf_token": csrf,
+            "name": "Example Site",
+            "type": "web",
+            "baseUrl": "https://example.org",
+            "slug": "/news",
+            "is_listing": "on",
+            "enabled": "on",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert "Example Site" in client.get("/setting-sites/").text
+
+    # Category create with valid PNG upload and invalid upload rejection
+    bad_upload = client.post(
+        "/categories-filter/create",
+        data={"csrf_token": csrf, "category": "BadImg", "sort_order": "1"},
+        files={"image": ("bad.png", b"not-an-image", "image/png")},
+    )
+    assert bad_upload.status_code == 400
+
+    ok_upload = client.post(
+        "/categories-filter/create",
+        data={
+            "csrf_token": csrf,
+            "category": "Tech",
+            "description": "Tech news",
+            "sort_order": "1",
+        },
+        files={"image": ("cat.png", _png_bytes(), "image/png")},
+        follow_redirects=False,
+    )
+    assert ok_upload.status_code == 303
+    cat_page = client.get("/categories-filter/")
+    assert "Tech" in cat_page.text
+
+    # Uploaded image is served under /images/categories/
+    uow = client.app.state.auth_unit_of_work_factory()
+    with uow:
+        cats = uow.categories.list_all()
+        assert len(cats) == 1
+        uploaded_url = cats[0].image_url
+        assert uploaded_url and uploaded_url.startswith("/images/categories/")
+    assert client.get(uploaded_url).status_code == 200
+
+    # Reorder endpoint accepts X-CSRF-Token header
+    reorder = client.post(
+        "/categories-filter/reorder",
+        json={"categories": [{"id": cats[0].id, "sort_order": 5}]},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert reorder.status_code == 200
+
+    # User add validates password complexity and hashes via Argon2id
+    weak = client.post(
+        "/user-management/add",
+        data={
+            "csrf_token": csrf,
+            "username": "newstaff",
+            "password": "weak",
+            "confirm_password": "weak",
+            "role": "staff",
+        },
+        follow_redirects=False,
+    )
+    assert weak.status_code == 303
+    assert "error=" in weak.headers["location"]
+
+    strong = client.post(
+        "/user-management/add",
+        data={
+            "csrf_token": csrf,
+            "username": "newstaff",
+            "password": "StrongPass!1",
+            "confirm_password": "StrongPass!1",
+            "role": "staff",
+            "enabled": "1",
+        },
+        follow_redirects=False,
+    )
+    assert strong.status_code == 303
+    assert "success=" in strong.headers["location"]
+    assert "newstaff" in client.get("/user-management/").text
+
+
+def test_manual_news_update_escaping_and_newsletter_preview_vs_publish(
+    ws3_client: tuple[TestClient, Settings],
+) -> None:
+    client, _ = ws3_client
+    admin_csrf = _login_form(client, "admin_user", "AdminPass!1")
+
+    # Create category first
+    client.post(
+        "/categories-filter/create",
+        data={"csrf_token": admin_csrf, "category": "Tin tức", "sort_order": "1"},
+        follow_redirects=False,
+    )
+
+    # Seed one record with malformed image_url ('123123') and XSS payload in title
+    uow = client.app.state.auth_unit_of_work_factory()
+    with uow:
+        cat = uow.categories.list_all()[0]
+        staff = uow.users.get_by_username("staff_user")
+        assert staff is not None
+        malformed_news = uow.news.create(
+            CreateNewsInput(
+                title="<script>alert(1)</script>",
+                summary="Safe summary",
+                content="Body content",
+                category_id=cat.id,
+                image_url="123123",
+                status="draft",
+                created_type="manual",
+                created_by=staff.id,
+            )
+        )
+        uow.commit()
+
+    # Staff can edit their own draft and persist changes (fixing legacy incomplete handler)
+    staff_csrf = _login_form(client, "staff_user", "StaffPass!1")
+    edit_page = client.get(f"/manual-news/edit/{malformed_news.id}")
+    assert edit_page.status_code == 200
+    assert "<script>alert(1)</script>" not in edit_page.text
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in edit_page.text
+    assert "/static/images/fe_new_default.png" in edit_page.text
+
+    save_edit = client.post(
+        f"/manual-news/edit/{malformed_news.id}",
+        data={
+            "csrf_token": staff_csrf,
+            "title": "Updated Staff Draft",
+            "summary": "Updated summary",
+            "content": "Updated content body",
+            "category_id": str(cat.id),
+        },
+        follow_redirects=False,
+    )
+    assert save_edit.status_code == 303
+
+    with uow:
+        reloaded = uow.news.get_by_id(malformed_news.id)
+        assert reloaded is not None
+        assert reloaded.title == "Updated Staff Draft"
+        assert reloaded.image_url == "123123"
+
+    # Admin FE News curation & read-only preview vs explicit POST publish
+    admin_csrf = _login_form(client, "admin_user", "AdminPass!1")
+    fe_page = client.get("/fe-news/")
+    assert fe_page.status_code == 200
+    assert "Updated Staff Draft" in fe_page.text
+
+    created_nl = client.post(
+        "/fe-news/create-by-news-list",
+        json={"newsList": [{"id": malformed_news.id, "category": "Tin tức"}]},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert created_nl.status_code == 200
+    nl_id = created_nl.json()["newsletter_id"]
+
+    # GET preview must NOT publish the newsletter
+    preview = client.get(f"/fe-news/get-template/{nl_id}")
+    assert preview.status_code == 200
+    assert "Updated Staff Draft" in preview.text
+    with uow:
+        nl = uow.newsletters.get_by_id(nl_id)
+        assert nl is not None and nl.status == "draft"
+
+    # Explicit POST publish transitions status to published
+    pub = client.post(
+        f"/fe-news/publish/{nl_id}",
+        data={"csrf_token": admin_csrf},
+        follow_redirects=False,
+    )
+    assert pub.status_code == 303
+    with uow:
+        nl = uow.newsletters.get_by_id(nl_id)
+        assert nl is not None and nl.status == "published"
+
+    # Crawling dashboard and setting save
+    crawl_page = client.get("/crawling/")
+    assert crawl_page.status_code == 200
+    save_setting = client.post(
+        "/crawling/save-setting",
+        data={"csrf_token": admin_csrf, "timeSchedule": "07:30"},
+        follow_redirects=False,
+    )
+    assert save_setting.status_code == 303
+    with uow:
+        assert uow.settings.get("timeSchedule") == "07:30"

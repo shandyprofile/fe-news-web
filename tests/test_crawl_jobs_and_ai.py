@@ -1,0 +1,430 @@
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+import time
+from typing import Any
+
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+import pytest
+
+from app.ai.classification import NewsClassificationService
+from app.ai.contracts import (
+    ClassificationCategoryInput,
+    ClassificationNewsInput,
+    CrawlPipelineError,
+    InvalidLLMResponseError,
+)
+from app.application.ai.classify_news import ClassifyNews
+from app.application.ports.repositories import (
+    CategoryInput,
+    CreateNewsInput,
+    NewUserInput,
+    SiteInput,
+)
+from app.bootstrap import configure_database, configure_unit_of_work
+from app.business.jobs.entities import CrawlJobStatus
+from app.config import Settings
+from app.infrastructure.persistence.database import build_engine, dispose_engine
+from app.infrastructure.security.argon2_password_hasher import Argon2idPasswordHasher
+from app.main import create_app
+
+APP_ROOT = Path(__file__).resolve().parents[1]
+TEST_SECRET = "ws5-test-signing-secret-with-at-least-32-bytes"
+
+
+class _FakeLLMClient:
+    def __init__(self, payload: dict[str, Any]) -> None:
+        self.payload = payload
+        self.calls: list[tuple[str, str]] = []
+
+    def classify_json(self, *, system_prompt: str, user_prompt: str) -> dict[str, Any]:
+        self.calls.append((system_prompt, user_prompt))
+        return self.payload
+
+
+class _FakeSuccessPipeline:
+    def __init__(self, delay_sec: float = 0.0) -> None:
+        self.delay_sec = delay_sec
+        self.invocations: list[dict[str, Any]] = []
+
+    def run_pipeline(
+        self,
+        sources: list[dict[str, Any]],
+        *,
+        job_id: str,
+        hours: float = 24.0,
+        max_tabs: int = 3,
+        wait_sec: float = 4.0,
+        progress_callback=None,
+    ) -> dict[str, Any]:
+        self.invocations.append(
+            {"job_id": job_id, "sources": sources, "hours": hours, "max_tabs": max_tabs}
+        )
+        if progress_callback:
+            progress_callback("Fetching sources", "discovery", 35)
+        if self.delay_sec > 0:
+            time.sleep(self.delay_sec)
+        if progress_callback:
+            progress_callback("Summarization complete", "done", 90)
+        return {
+            "status": "success",
+            "num_files": 1,
+            "data": {
+                "vnexpress.net": [
+                    {
+                        "title": "FPT AI Update",
+                        "summary": "Summary text",
+                        "content": "Full body content",
+                        "url": "https://vnexpress.net/fpt-ai",
+                        "image_url": "",
+                    }
+                ]
+            },
+        }
+
+
+class _FakeFailingPipeline:
+    def run_pipeline(
+        self,
+        sources: list[dict[str, Any]],
+        *,
+        job_id: str,
+        hours: float = 24.0,
+        max_tabs: int = 3,
+        wait_sec: float = 4.0,
+        progress_callback=None,
+    ) -> dict[str, Any]:
+        if progress_callback:
+            progress_callback("Starting failing run", "init", 15)
+        raise CrawlPipelineError("Simulated crawl failure.", code="SIMULATED_FAILURE")
+
+
+@pytest.fixture
+def migrated_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[Settings, Any]:
+    db_path = tmp_path / "crawl-ai-test.db"
+    database_url = f"sqlite:///{db_path}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+    engine = build_engine(database_url, create_if_missing=True)
+    with engine.connect():
+        pass
+    dispose_engine(engine)
+
+    alembic_cfg = Config(str(APP_ROOT / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(APP_ROOT / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", database_url)
+    command.upgrade(alembic_cfg, "head")
+
+    settings = Settings(
+        environment="test",
+        debug=False,
+        database_url=database_url,
+        database_create_if_missing=False,
+        upload_dir=tmp_path / "uploads",
+        jobs_dir=tmp_path / "jobs",
+        seen_cache_path=tmp_path / "cache" / "seen_links.db",
+        auth_signing_secret=TEST_SECRET,
+    )
+    hasher = Argon2idPasswordHasher(time_cost=1, memory_cost=8192, parallelism=1)
+    app_engine, sf = configure_database(settings)
+    uow = configure_unit_of_work(sf)
+    with uow:
+        uow.users.create(
+            NewUserInput(
+                username="admin1",
+                password_hash=hasher.hash("admin-pass-123"),
+                full_name="Admin One",
+                email="admin1@example.com",
+                role="admin",
+                enabled=True,
+            )
+        )
+        uow.users.create(
+            NewUserInput(
+                username="staff1",
+                password_hash=hasher.hash("staff-pass-123"),
+                full_name="Staff One",
+                email="staff1@example.com",
+                role="staff",
+                enabled=True,
+            )
+        )
+        uow.sites.create(
+            SiteInput(
+                name="VnExpress",
+                type="rss",
+                base_url="https://vnexpress.net/rss/tin-moi-nhat.rss",
+                slug="vnexpress",
+                is_listing=True,
+                enabled=True,
+            )
+        )
+        cat1 = uow.categories.create(
+            CategoryInput(category="Tiêu Điểm", description="Tin nổi bật", sort_order=1)
+        )
+        cat2 = uow.categories.create(
+            CategoryInput(category="Công Nghệ", description="AI & Tech", sort_order=2)
+        )
+        uow.news.create(
+            CreateNewsInput(
+                title="AI Summit at FPT",
+                summary="FPT hosts annual AI forum",
+                content="Detailed coverage of FPT AI Summit.",
+                status="draft",
+                created_type="crawler",
+            )
+        )
+        uow.commit()
+    dispose_engine(app_engine)
+    return settings, (cat1.id, cat2.id)
+
+
+def _login_api(client: TestClient, username: str, password: str) -> str:
+    resp = client.post("/api/v1/auth/login", json={"username": username, "password": password})
+    assert resp.status_code == 200
+    csrf_token = client.cookies.get("news_csrf")
+    assert csrf_token
+    return csrf_token
+
+
+def test_ai_package_has_no_framework_imports() -> None:
+    forbidden = {"fastapi", "jinja2", "sqlalchemy"}
+    for py_file in (APP_ROOT / "app" / "ai").glob("*.py"):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert alias.name.split(".")[0] not in forbidden
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                assert node.module.split(".")[0] not in forbidden
+
+
+def test_news_classification_service_validates_strictly() -> None:
+    fake_llm = _FakeLLMClient({"results": [{"id": 10, "category_id": 2, "confidence": 0.92}]})
+    service = NewsClassificationService(fake_llm)
+    results = service.classify(
+        news=[ClassificationNewsInput(id=10, title="AI Breakthrough", summary="Summary", content="Body")],
+        categories=[
+            ClassificationCategoryInput(id=1, category="Tiêu Điểm"),
+            ClassificationCategoryInput(id=2, category="Công Nghệ"),
+        ],
+    )
+    assert len(results) == 1
+    assert results[0].id == 10
+    assert results[0].category_id == 2
+    assert results[0].confidence == pytest.approx(0.92)
+    assert "Tiêu Điểm" in fake_llm.calls[0][1]
+
+    bad_service = NewsClassificationService(
+        _FakeLLMClient({"results": [{"id": 10, "category_id": 999, "confidence": 0.5}]})
+    )
+    with pytest.raises(InvalidLLMResponseError):
+        bad_service.classify(
+            news=[ClassificationNewsInput(id=10, title="AI")],
+            categories=[ClassificationCategoryInput(id=1, category="Tiêu Điểm")],
+        )
+
+
+def test_crawl_job_api_lifecycle_conflict_and_sse(migrated_env: tuple[Settings, Any]) -> None:
+    settings, _ = migrated_env
+    app = create_app(settings=settings)
+    fake_pipeline = _FakeSuccessPipeline(delay_sec=0.05)
+
+    with TestClient(app) as client:
+        # Replace worker pipeline with deterministic fake while worker is running
+        app.state.crawl_job_worker._pipeline = fake_pipeline
+
+        # Unauthenticated request rejected
+        assert client.post("/api/v1/crawl-jobs", json={}).status_code == 401
+
+        # Staff user cannot trigger crawl jobs
+        staff_csrf = _login_api(client, "staff1", "staff-pass-123")
+        assert (
+            client.post(
+                "/api/v1/crawl-jobs",
+                json={},
+                headers={"X-CSRF-Token": staff_csrf},
+            ).status_code
+            == 403
+        )
+
+        # Admin without CSRF rejected
+        admin_csrf = _login_api(client, "admin1", "admin-pass-123")
+        assert client.post("/api/v1/crawl-jobs", json={}).status_code == 403
+
+        # Unknown field rejected (422)
+        assert (
+            client.post(
+                "/api/v1/crawl-jobs",
+                json={"unexpected": 1},
+                headers={"X-CSRF-Token": admin_csrf},
+            ).status_code
+            == 422
+        )
+
+        # Admin starts crawl job with empty payload (loads enabled sites from DB)
+        create_resp = client.post(
+            "/api/v1/crawl-jobs",
+            json={},
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        assert create_resp.status_code == 202
+        created = create_resp.json()
+        job_id = created["job_id"]
+        assert created["status_url"] == f"/api/v1/crawl-jobs/{job_id}"
+
+        # Immediate second submission returns 409 Conflict while active
+        conflict_resp = client.post(
+            "/api/v1/crawl-jobs",
+            json={},
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        assert conflict_resp.status_code == 409
+
+        # Poll until completed
+        final_payload: dict[str, Any] = {}
+        for _ in range(40):
+            status_resp = client.get(f"/api/v1/crawl-jobs/{job_id}")
+            assert status_resp.status_code == 200
+            final_payload = status_resp.json()
+            if final_payload["status"] == CrawlJobStatus.COMPLETED.value:
+                break
+            time.sleep(0.05)
+
+        assert final_payload["status"] == CrawlJobStatus.COMPLETED.value
+        assert final_payload["progress_pct"] == 100
+        assert final_payload["result"]["num_files"] == 1
+        assert "vnexpress.net" in final_payload["result"]["data"]
+        assert any("Summarization complete" in line for line in final_payload["progress_logs"])
+
+        # List jobs & 404 check
+        list_resp = client.get("/api/v1/crawl-jobs")
+        assert list_resp.status_code == 200
+        assert any(item["id"] == job_id for item in list_resp.json()["jobs"])
+        assert client.get("/api/v1/crawl-jobs/nonexistent").status_code == 404
+
+        # SSE stream emits terminal event cleanly
+        with client.stream("GET", f"/api/v1/crawl-jobs/{job_id}/events") as sse_resp:
+            assert sse_resp.status_code == 200
+            body = "".join(sse_resp.iter_text())
+        assert '"status": "COMPLETED"' in body
+
+
+def test_worker_recovers_interrupted_jobs_and_persists_failures(
+    migrated_env: tuple[Settings, Any],
+) -> None:
+    settings, _ = migrated_env
+    _, sf = configure_database(settings)
+    uow = configure_unit_of_work(sf)
+    with uow:
+        uow.crawl_jobs.create(
+            job_id="stale-running",
+            status=CrawlJobStatus.RUNNING.value,
+            sources=[{"name": "VnExpress", "type": "rss", "url": "https://vnexpress.net"}],
+            params={"hours": 24.0},
+        )
+        uow.crawl_jobs.create(
+            job_id="pending-queued",
+            status=CrawlJobStatus.QUEUED.value,
+            sources=[{"name": "VnExpress", "type": "rss", "url": "https://vnexpress.net"}],
+            params={"hours": 24.0},
+        )
+        uow.commit()
+
+    app = create_app(settings=settings)
+    app.state.crawl_job_worker._pipeline = _FakeFailingPipeline()
+    with TestClient(app) as client:
+        _login_api(client, "admin1", "admin-pass-123")
+        stale = client.get("/api/v1/crawl-jobs/stale-running").json()
+        assert stale["status"] == CrawlJobStatus.FAILED.value
+        assert stale["error_code"] == "WORKER_INTERRUPTED"
+
+        for _ in range(30):
+            queued = client.get("/api/v1/crawl-jobs/pending-queued").json()
+            if queued["status"] == CrawlJobStatus.FAILED.value:
+                break
+            time.sleep(0.05)
+        assert queued["status"] == CrawlJobStatus.FAILED.value
+        assert queued["error_code"] == "SIMULATED_FAILURE"
+
+
+def test_ai_classification_api_and_web_routes(migrated_env: tuple[Settings, Any]) -> None:
+    settings, (cat1_id, cat2_id) = migrated_env
+    app = create_app(settings=settings)
+
+    with TestClient(app) as client:
+        staff_csrf = _login_api(client, "staff1", "staff-pass-123")
+
+        # Without OPENAI_API_KEY configured, endpoint returns 503 safely
+        unconfigured = client.post(
+            "/api/v1/ai/classifications",
+            json={"news": [{"id": 1, "title": "Tech News"}]},
+            headers={"X-CSRF-Token": staff_csrf},
+        )
+        assert unconfigured.status_code == 503
+
+        # Swap in deterministic fake LLM client via ClassifyNews
+        fake_classify = ClassifyNews(
+            app.state.auth_unit_of_work_factory,
+            NewsClassificationService(
+                _FakeLLMClient({"results": [{"id": 1, "category_id": cat2_id, "confidence": 0.88}]})
+            ),
+        )
+        app.state.classify_news = fake_classify
+
+        # API explicit classification
+        api_resp = client.post(
+            "/api/v1/ai/classifications",
+            json={"news": [{"id": 1, "title": "AI Chips", "summary": "GPU", "content": "Tech"}]},
+            headers={"X-CSRF-Token": staff_csrf},
+        )
+        assert api_resp.status_code == 200
+        assert api_resp.json()["results"][0]["category_id"] == cat2_id
+
+        # Manual news web route (/manual-news/get-classify)
+        manual_resp = client.post(
+            "/manual-news/get-classify",
+            json={"title": "AI Chips", "summary": "GPU", "content": "Tech"},
+            headers={"X-CSRF-Token": staff_csrf},
+        )
+        assert manual_resp.status_code == 200
+        assert manual_resp.json()["category_id"] == cat2_id
+        assert manual_resp.json()["category"] == "Công Nghệ"
+
+        # Admin draft classification & persistence (/fe-news/classify)
+        admin_csrf = _login_api(client, "admin1", "admin-pass-123")
+        fe_resp = client.post(
+            "/fe-news/classify",
+            json={},
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        assert fe_resp.status_code == 200
+        assert fe_resp.json()["results"][0]["category_id"] == cat2_id
+
+        # Verify persisted category_id in database
+        with app.state.auth_unit_of_work_factory() as uow:
+            updated = uow.news.get_by_id(1)
+            assert updated is not None
+            assert updated.category_id == cat2_id
+
+        # Crawling schedule save updates worker schedule
+        save_resp = client.post(
+            "/crawling/save-setting",
+            data={"csrf_token": admin_csrf, "timeSchedule": "08:30"},
+            follow_redirects=False,
+        )
+        assert save_resp.status_code == 303
+        assert app.state.crawl_job_worker.current_schedule == "08:30"
+
+
+def test_frontend_static_js_hygiene() -> None:
+    crawling_js = (APP_ROOT / "app" / "static" / "js" / "crawling.js").read_text(encoding="utf-8")
+    main_js = (APP_ROOT / "app" / "static" / "js" / "main.js").read_text(encoding="utf-8")
+    assert "debugger;" not in crawling_js
+    assert not main_js.startswith('"""')

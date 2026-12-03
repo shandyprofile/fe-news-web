@@ -1,0 +1,123 @@
+{% extends "layout.html" %}
+{% block title %}{{ 'Edit Site' if site else 'Add Site' }}{% endblock %}
+
+{% block content %}
+<section class="row g-3">
+  <div class="col-12 col-xl-8">
+    <form class="panel needs-validation" method="POST" action="{{ '/setting-sites/edit/' ~ site.id if site else '/setting-sites/create' }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="panel-header">
+        <div>
+          <h2 class="h5 mb-1 section-title">
+            <i class="bi {{ 'bi-pencil-square' if site else 'bi-globe2' }}"></i>
+            <span>{{ 'Edit Site Configuration' if site else 'Site Information' }}</span>
+          </h2>
+          <p class="text-muted mb-0">
+            {{ 'Update the crawler source configuration.' if site else 'Configure a website or RSS source for the crawler.' }}
+          </p>
+        </div>
+      </div>
+
+      {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label" for="siteName">Site Name</label>
+          <input class="form-control" id="siteName" name="name" value="{{ site.name if site else '' }}" required>
+          <div class="invalid-feedback">Site name is required.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="type">Type</label>
+          <select class="form-select" id="type" name="type" required>
+            <option value="web" {{ 'selected' if not site or site.type == 'web' else '' }}>Web</option>
+            <option value="rss" {{ 'selected' if site and site.type == 'rss' else '' }}>RSS</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="baseUrl">Base URL</label>
+          <input class="form-control" id="baseUrl" name="baseUrl" value="{{ site.base_url if site else '' }}" placeholder="https://example.com" required>
+          <div class="invalid-feedback">Base URL is required.</div>
+        </div>
+        <div class="col-md-8 web-field">
+          <label class="form-label" for="slug">Slug</label>
+          <input class="form-control" id="slug" name="slug" value="{{ site.slug or '' if site else '' }}" placeholder="/news">
+        </div>
+        <div class="col-md-4 d-flex align-items-end web-field">
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="is_listing" id="is_listing" {{ 'checked' if site and site.is_listing else '' }}>
+            <label class="form-check-label" for="is_listing">Listing Page</label>
+          </div>
+        </div>
+        <div class="col-12">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="enabled" id="enabled" {{ 'checked' if not site or site.enabled else '' }}>
+            <label class="form-check-label" for="enabled">Enabled</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 mt-4">
+        <a href="/setting-sites" class="btn btn-outline-secondary">Cancel</a>
+        <button class="btn btn-primary" type="submit">
+          <i class="bi {{ 'bi-check-circle' if site else 'bi-save' }}"></i>
+          {{ 'Save Changes' if site else 'Create Site' }}
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-12 col-xl-4">
+    <div class="panel h-100">
+      <h2 class="h5 mb-3 section-title">
+        <i class="bi bi-info-circle"></i>
+        <span>Configuration Guide</span>
+      </h2>
+      <div class="activity-list">
+        <div class="activity-item">
+          <span class="activity-dot bg-primary"></span>
+          <div>
+            <p class="mb-1 fw-semibold">Web Source</p>
+            <p class="text-muted small mb-0">
+              Requires a Base URL and an optional slug. Enable <strong>Listing Page</strong> if the crawler starts from a page containing multiple article links.
+            </p>
+          </div>
+        </div>
+        <div class="activity-item">
+          <span class="activity-dot bg-success"></span>
+          <div>
+            <p class="mb-1 fw-semibold">RSS Source</p>
+            <p class="text-muted small mb-0">Enter the RSS feed URL. Slug and Listing Page are ignored.</p>
+          </div>
+        </div>
+        <div class="activity-item">
+          <span class="activity-dot bg-warning"></span>
+          <div>
+            <p class="mb-1 fw-semibold">Enabled</p>
+            <p class="text-muted small mb-0">Disabled sources are skipped during scheduled crawling jobs.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  $(function () {
+    function toggleWebFields() {
+      if ($("#type").val() === "web") {
+        $(".web-field").show();
+      } else {
+        $(".web-field").hide();
+        $("input[name='slug']").val("");
+        $("#is_listing").prop("checked", false);
+      }
+    }
+    toggleWebFields();
+    $("#type").change(toggleWebFields);
+  });
+</script>
+{% endblock %}

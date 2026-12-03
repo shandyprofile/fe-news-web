@@ -1,0 +1,117 @@
+{% extends "layout.html" %}
+{% block title %}Manual News{% endblock %}
+
+{% block content %}
+<section class="row g-3">
+  <div class="col-12">
+    <form class="panel needs-validation" method="POST" action="/manual-news/create" enctype="multipart/form-data" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="panel-header">
+        <div>
+          <h2 class="h5 mb-1 section-title">
+            <i class="bi bi-pencil-square"></i>
+            <span>Create Manual News</span>
+          </h2>
+          <p class="text-muted mb-0">Draft a news article manually before it is reviewed or published.</p>
+        </div>
+      </div>
+
+      {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+      {% endif %}
+
+      {% include "news/manual/_form_fields.html" %}
+
+      <div class="d-flex justify-content-end mt-4">
+        <button class="btn btn-primary" type="submit">
+          <i class="bi bi-save"></i>
+          Save Draft
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="panel mt-4">
+  <div class="panel-header">
+    <div>
+      <h2 class="h5 mb-1 section-title">
+        <i class="bi bi-list-ul"></i>
+        <span>My Manual News</span>
+      </h2>
+      <p class="text-muted mb-0">Only your own created articles are listed here.</p>
+    </div>
+    <input class="form-control form-control-sm table-search" type="search" placeholder="Search my news..." data-table-search="manualNewsTable">
+  </div>
+
+  <div class="table-responsive">
+    <table class="table align-middle mb-0" id="manualNewsTable" style="table-layout: fixed;">
+      <thead>
+        <tr>
+          <th style="width: 48%;">Title</th>
+          <th style="width: 16%;">Category</th>
+          <th style="width: 12%;">Status</th>
+          <th style="width: 14%;">Created</th>
+          <th class="text-end" style="width: 10%;">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if paged.items | length == 0 %}
+          <tr>
+            <td colspan="5" class="text-center text-muted py-4">No manual news found.</td>
+          </tr>
+        {% endif %}
+        {% for item in paged.items %}
+          {% set news = item.news %}
+          <tr>
+            <td>
+              <p class="fw-semibold mb-1 text-truncate" title="{{ news.title }}">{{ news.title }}</p>
+              {% if news.summary %}
+                <p class="text-muted small mb-0 text-truncate" title="{{ news.summary }}">{{ news.summary }}</p>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.resolved_category %}
+                <span class="badge text-bg-light border text-truncate" style="max-width: 100%; display: inline-block;">
+                  {{ item.resolved_category }}
+                </span>
+              {% else %}
+                <span class="text-muted">-</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if news.status == 'draft' %}
+                <span class="badge text-bg-warning">draft</span>
+              {% elif news.status in ['approved', 'published'] %}
+                <span class="badge text-bg-success">{{ news.status }}</span>
+              {% else %}
+                <span class="badge text-bg-secondary">{{ news.status or 'draft' }}</span>
+              {% endif %}
+            </td>
+            <td class="text-muted small text-truncate">{{ news.created_at or '-' }}</td>
+            <td class="text-end">
+              {% if news.status == 'draft' %}
+                <div class="btn-group btn-group-sm">
+                  <a href="/manual-news/edit/{{ news.id }}" class="btn btn-light" style="margin-right: 10px;" title="Edit">
+                    <i class="bi bi-pencil"></i>
+                  </a>
+                  <form method="POST" action="/manual-news/delete/{{ news.id }}" class="d-inline" onsubmit="return confirm('Delete this draft?')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-light text-danger" title="Delete">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                </div>
+              {% else %}
+                <span class="text-muted small">Locked</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% include "shared/_pagination.html" %}
+</section>
+{% endblock %}

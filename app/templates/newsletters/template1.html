@@ -1,0 +1,165 @@
+{% extends "layout.html" %}
+{% block title %}Newsletter Template{% endblock %}
+
+{% block content %}
+<section class="row g-3">
+  <div class="col-12">
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="h5 mb-1 section-title">
+            <i class="bi bi-envelope-paper"></i>
+            <span>Newsletter Email Template</span>
+          </h2>
+          <p class="text-muted mb-0">Preview the newsletter and copy it into Outlook or Gmail.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <a href="/fe-news" class="btn btn-outline-secondary btn-sm">Back</a>
+          {% if newsletter.status != 'published' %}
+            <form method="POST" action="/fe-news/publish/{{ newsletter.id }}" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn btn-success btn-sm">
+                <i class="bi bi-send-check"></i>
+                Publish Newsletter
+              </button>
+            </form>
+          {% else %}
+            <span class="badge text-bg-success">Published</span>
+          {% endif %}
+          <button type="button" class="btn btn-primary btn-sm" id="btnCopyTemplate">
+            <i class="bi bi-copy"></i>
+            Copy Template
+          </button>
+          <div class="input-group input-group-sm" style="max-width: 260px;">
+            <textarea class="form-control" name="content" id="scriptText" placeholder="Enter script here..." rows="1"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div id="newsletterTemplate">
+          <table width="760" cellspacing="0" cellpadding="0" border="0" style="width:760px; margin:0 auto; background:#eef5e6; font-family:Arial,sans-serif;">
+            <tr>
+              <td colspan="2" class="p-0">
+                <img src="/images/categories/banner.png" width="760" style="display:block; width:100%;" alt="FE News Banner">
+              </td>
+            </tr>
+            <tr style="font-size:12px; font-family:Arial;">
+              <td style="padding:10px 15px; width: 300px;">Bản tin nội bộ của Tổ chức Giáo dục FPT</td>
+              <td align="right" style="padding:10px 15px;">
+                Số {{ newsletter.id }} {{ published_date_label }}
+              </td>
+            </tr>
+
+            {% for group in groups %}
+              <tr style="border-top:1px solid #bbb;">
+                <td colspan="2">
+                  {% if group.category.image_url %}
+                    <img
+                      src="{{ group.category.image_url | safe_image_url }}"
+                      height="100"
+                      alt="{{ group.category.category }}"
+                      data-image-fallback="true"
+                      data-fallback-src="{{ default_image_url }}">
+                  {% else %}
+                    <h3 style="padding:10px 15px; margin:0;">{{ group.category.category }}</h3>
+                  {% endif %}
+                </td>
+              </tr>
+              {% for news in group.news_items %}
+                <tr style="padding-top:5px">
+                  <td valign="top" width="300" style="width:300px; min-width:300px; max-width:300px;">
+                    {% if news.image_url %}
+                      <img
+                        src="{{ news.image_url | safe_image_url }}"
+                        width="300"
+                        alt="{{ news.title }}"
+                        style="width:300px; display:block; border:1px solid #ddd;"
+                        data-image-fallback="true"
+                        data-fallback-src="{{ default_image_url }}">
+                    {% endif %}
+                  </td>
+                  <td valign="top" style="padding-left:20px; padding-right:10px">
+                    <div style="font-size:16px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
+                      {{ news.title }}
+                    </div>
+                    <div style="font-size:14px; line-height:1.5; color:#333;">
+                      {{ news.summary or "" }}
+                    </div>
+                    {% if news.source_url %}
+                      <div style="margin-top:12px;">
+                        <a href="{{ news.source_url }}" target="_blank" rel="noopener noreferrer" style="color:#0066cc; font-size:14px; font-weight:bold; text-decoration:none;">
+                          (+) Xem chi tiết
+                        </a>
+                      </div>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            {% endfor %}
+
+            {% if uncategorized_news | length > 0 %}
+              <tr style="border-top:1px solid #bbb;">
+                <td colspan="2" style="padding:10px 15px; font-weight:bold;">
+                  Khác
+                </td>
+              </tr>
+              {% for news in uncategorized_news %}
+                <tr style="padding-top:5px">
+                  <td valign="top" width="300" style="width:300px; min-width:300px; max-width:300px;">
+                    {% if news.image_url %}
+                      <img
+                        src="{{ news.image_url | safe_image_url }}"
+                        width="300"
+                        alt="{{ news.title }}"
+                        style="width:300px; display:block; border:1px solid #ddd;"
+                        data-image-fallback="true"
+                        data-fallback-src="{{ default_image_url }}">
+                    {% endif %}
+                  </td>
+                  <td valign="top" style="padding-left:20px; padding-right:10px">
+                    <div style="font-size:16px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
+                      {{ news.title }}
+                    </div>
+                    <div style="font-size:14px; line-height:1.5; color:#333;">
+                      {{ news.summary or "" }}
+                    </div>
+                    {% if news.source_url %}
+                      <div style="margin-top:12px;">
+                        <a href="{{ news.source_url }}" target="_blank" rel="noopener noreferrer" style="color:#0066cc; font-size:14px; font-weight:bold; text-decoration:none;">
+                          (+) Xem chi tiết
+                        </a>
+                      </div>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            {% endif %}
+
+            <tr>
+              <td colspan="2" class="p-0">
+                <img src="/images/categories/footer.png" width="760" style="display:block; width:100%;" alt="FE News Footer">
+              </td>
+            </tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  $("#btnCopyTemplate").on("click", async function () {
+    const html = ($("#scriptText").val() || "") + ($("#newsletterTemplate").html() || "");
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+        }),
+      ]);
+    }
+  });
+</script>
+{% endblock %}

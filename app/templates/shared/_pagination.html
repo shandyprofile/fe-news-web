@@ -1,0 +1,33 @@
+{% if paged and paged.total_items > 0 %}
+<div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top flex-wrap gap-2">
+  <p class="text-muted small mb-0">
+    Showing <strong>{{ (paged.current_page - 1) * paged.limit + 1 }}</strong>
+    - <strong>{{ [paged.current_page * paged.limit, paged.total_items] | min }}</strong>
+    of <strong>{{ paged.total_items }}</strong> article(s)
+  </p>
+  {% if paged.total_pages > 1 %}
+    {% set search_q = ('&search=' ~ (paged.search | urlencode)) if paged.search else '' %}
+    <nav aria-label="Pagination">
+      <ul class="pagination pagination-sm mb-0">
+        <li class="page-item {{ 'disabled' if paged.current_page <= 1 else '' }}">
+          <a class="page-link" href="?page={{ paged.current_page - 1 }}{{ search_q }}">
+            <i class="bi bi-chevron-left"></i>
+          </a>
+        </li>
+        {% for p in range(1, paged.total_pages + 1) %}
+          {% if p == 1 or p == paged.total_pages or (p >= paged.current_page - 2 and p <= paged.current_page + 2) %}
+            <li class="page-item {{ 'active' if paged.current_page == p else '' }}">
+              <a class="page-link" href="?page={{ p }}{{ search_q }}">{{ p }}</a>
+            </li>
+          {% endif %}
+        {% endfor %}
+        <li class="page-item {{ 'disabled' if paged.current_page >= paged.total_pages else '' }}">
+          <a class="page-link" href="?page={{ paged.current_page + 1 }}{{ search_q }}">
+            <i class="bi bi-chevron-right"></i>
+          </a>
+        </li>
+      </ul>
+    </nav>
+  {% endif %}
+</div>
+{% endif %}

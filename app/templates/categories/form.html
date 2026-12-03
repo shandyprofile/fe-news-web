@@ -1,0 +1,85 @@
+{% extends "layout.html" %}
+{% block title %}{{ 'Edit Category' if category else 'Add Category' }}{% endblock %}
+
+{% block content %}
+<section class="row g-3">
+  <div class="col-12">
+    <form class="panel needs-validation" method="POST" action="{{ '/categories-filter/edit/' ~ category.id if category else '/categories-filter/create' }}" enctype="multipart/form-data" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="panel-header">
+        <div>
+          <h2 class="h5 mb-1 section-title">
+            <i class="bi {{ 'bi-pencil-square' if category else 'bi-tags' }}"></i>
+            <span>{{ 'Edit Category' if category else 'Category Information' }}</span>
+          </h2>
+          <p class="text-muted mb-0">
+            {{ 'Update the category used by AI for article classification.' if category else 'Create a category used by AI for article classification.' }}
+          </p>
+        </div>
+      </div>
+
+      {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label" for="categoryName">Category <span class="text-danger">*</span></label>
+          <input class="form-control" id="categoryName" name="category" value="{{ category.category if category else '' }}" maxlength="100" required>
+          <div class="invalid-feedback">Category is required.</div>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="sortOrder">Sort Order</label>
+          <input type="number" class="form-control" id="sortOrder" name="sort_order" value="{{ category.sort_order if category else 0 }}" min="0">
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="categoryImage">Image</label>
+          <input type="file" class="form-control" id="categoryImage" name="image" accept="image/*">
+          {% if category and category.image_url %}
+            <small class="text-muted">Leave empty to keep the current image.</small>
+            <div class="mt-2">
+              <img
+                src="{{ category.image_url | safe_image_url }}"
+                alt="{{ category.category }}"
+                class="img-thumbnail"
+                style="height: 120px; width: 200px; object-fit: cover;"
+                data-image-fallback="true"
+                data-fallback-src="{{ default_image_url }}">
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="col-12">
+          <label class="form-label" for="categoryDesc">Description</label>
+          <input class="form-control" id="categoryDesc" name="description" value="{{ category.description or '' if category else '' }}" placeholder="Short description for AI classification">
+        </div>
+
+        <div class="col-12">
+          <div class="alert alert-light border mb-0">
+            <div class="d-flex">
+              <i class="bi bi-info-circle me-2 mt-1"></i>
+              <div>
+                <strong>AI Classification Tip</strong>
+                <p class="mb-0 text-muted">
+                  The <strong>Category</strong> is the label assigned to articles.
+                  The <strong>Description</strong> explains when this category should be used, helping the AI classify news more accurately.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 mt-4">
+        <a href="/categories-filter" class="btn btn-outline-secondary">Cancel</a>
+        <button class="btn btn-primary" type="submit">
+          <i class="bi {{ 'bi-check-circle' if category else 'bi-save' }}"></i>
+          {{ 'Save Changes' if category else 'Create Category' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

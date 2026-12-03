@@ -1,0 +1,227 @@
+"""REST endpoints for durable background crawl jobs and live progress streams."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime
+import json
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.application.identity.principal import AuthenticatedPrincipal
+from app.application.jobs.manage_crawl_jobs import (
+    CrawlJobAlreadyRunningError,
+    CrawlJobNotFoundError,
+    ManageCrawlJobs,
+    NoCrawlSourcesError,
+)
+from app.business.jobs.entities import CrawlJob, CrawlJobStatus
+from app.presentation.api.auth_dependencies import (
+    require_admin,
+    require_admin_cookie_csrf,
+)
+
+router = APIRouter(prefix="/crawl-jobs", tags=["crawl-jobs"])
+
+_TERMINAL_STATUSES = {
+    CrawlJobStatus.COMPLETED.value,
+    CrawlJobStatus.FAILED.value,
+    CrawlJobStatus.CANCELLED.value,
+}
+
+
+class CrawlJobCreateRequest(BaseModel):
+    """Optional crawl job parameters; empty body uses enabled database sites."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sources: list[dict[str, Any]] | None = None
+    sources_json: dict[str, Any] | list[dict[str, Any]] | None = None
+    hours: float = Field(default=24.0, gt=0, le=168)
+    max_tabs: int = Field(default=3, ge=1, le=10)
+    wait_sec: float = Field(default=4.0, ge=0, le=60)
+
+
+class CrawlJobAcceptedResponse(BaseModel):
+    """Accepted crawl job reference returned to dashboard pollers."""
+
+    id: str
+    job_id: str
+    status: str
+    status_url: str
+    events_url: str
+
+
+class CrawlJobDetailResponse(BaseModel):
+    """Full persistent crawl job status, bounded logs, and parsed result."""
+
+    id: str
+    status: str
+    current_step: str | None = None
+    progress_pct: int
+    progress_logs: list[str]
+    result: dict[str, Any] | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    created_by: int | None = None
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    imported_news_ids: list[int] = Field(default_factory=list)
+    classification_status: str | None = None
+    classification_started_at: datetime | None = None
+    classification_finished_at: datetime | None = None
+    classification_result: list[dict[str, Any]] | None = None
+    classification_error: str | None = None
+
+
+class CrawlJobListResponse(BaseModel):
+    """Collection of recent crawl jobs."""
+
+    jobs: list[CrawlJobDetailResponse]
+
+
+def _jobs_uc(request: Request) -> ManageCrawlJobs:
+    return request.app.state.manage_crawl_jobs
+
+
+def _resolve_sources(payload: CrawlJobCreateRequest) -> list[dict[str, Any]] | None:
+    if payload.sources is not None:
+        return payload.sources
+    if payload.sources_json is None:
+        return None
+    if isinstance(payload.sources_json, list):
+        return payload.sources_json
+    nested = payload.sources_json.get("sources")
+    if isinstance(nested, list):
+        return [item for item in nested if isinstance(item, dict)]
+    return None
+
+
+def _to_detail_response(job: CrawlJob) -> CrawlJobDetailResponse:
+    return CrawlJobDetailResponse(
+        id=job.id,
+        status=job.status,
+        current_step=job.current_step,
+        progress_pct=job.progress_pct,
+        progress_logs=job.progress_logs[-50:],
+        result=job.result,
+        error_code=job.error_code,
+        error_message=job.error_message,
+        created_by=job.created_by,
+        created_at=job.created_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
+        imported_news_ids=job.imported_news_ids,
+        classification_status=job.classification_status,
+        classification_started_at=job.classification_started_at,
+        classification_finished_at=job.classification_finished_at,
+        classification_result=job.classification_result,
+        classification_error=job.classification_error,
+    )
+
+
+@router.post("", response_model=CrawlJobAcceptedResponse, status_code=202)
+def create_crawl_job(
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_admin_cookie_csrf)],
+    payload: CrawlJobCreateRequest | None = Body(default=None),
+) -> CrawlJobAcceptedResponse:
+    """Create and queue a new crawl job."""
+    body = payload or CrawlJobCreateRequest()
+    try:
+        job = _jobs_uc(request).submit_job(
+            sources=_resolve_sources(body),
+            hours=body.hours,
+            max_tabs=body.max_tabs,
+            wait_sec=body.wait_sec,
+            created_by=principal.user_id,
+        )
+    except CrawlJobAlreadyRunningError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "Another crawl job is already active.",
+                "active_job_id": exc.active_job_id,
+            },
+        ) from exc
+    except NoCrawlSourcesError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return CrawlJobAcceptedResponse(
+        id=job.id,
+        job_id=job.id,
+        status=job.status,
+        status_url=f"/api/v1/crawl-jobs/{job.id}",
+        events_url=f"/api/v1/crawl-jobs/{job.id}/events",
+    )
+
+
+@router.get("", response_model=CrawlJobListResponse)
+def list_crawl_jobs(
+    request: Request,
+    _: Annotated[AuthenticatedPrincipal, Depends(require_admin)],
+    limit: int = Query(default=50, ge=1, le=200),
+) -> CrawlJobListResponse:
+    """List recent crawl jobs ordered newest-first."""
+    jobs = _jobs_uc(request).list_jobs(limit=limit)
+    return CrawlJobListResponse(jobs=[_to_detail_response(job) for job in jobs])
+
+
+@router.get("/{job_id}", response_model=CrawlJobDetailResponse)
+def get_crawl_job(
+    job_id: str,
+    request: Request,
+    _: Annotated[AuthenticatedPrincipal, Depends(require_admin)],
+) -> CrawlJobDetailResponse:
+    """Return status, logs, and results for a single crawl job."""
+    try:
+        job = _jobs_uc(request).get_job(job_id)
+    except CrawlJobNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _to_detail_response(job)
+
+
+@router.get("/{job_id}/events")
+async def stream_crawl_job_events(
+    job_id: str,
+    request: Request,
+    _: Annotated[AuthenticatedPrincipal, Depends(require_admin)],
+) -> StreamingResponse:
+    """Stream crawl job status updates via Server-Sent Events."""
+    use_case = _jobs_uc(request)
+    try:
+        initial = use_case.get_job(job_id)
+    except CrawlJobNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    async def _event_stream():
+        last_signature: tuple[str, int, int] | None = None
+        current = initial
+        for _ in range(1200):
+            signature = (current.status, current.progress_pct, len(current.progress_logs))
+            if signature != last_signature:
+                payload = _to_detail_response(current).model_dump(mode="json")
+                yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                last_signature = signature
+            if current.status in _TERMINAL_STATUSES:
+                break
+            if await request.is_disconnected():
+                break
+            await asyncio.sleep(0.5)
+            try:
+                current = use_case.get_job(job_id)
+            except CrawlJobNotFoundError:
+                break
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )

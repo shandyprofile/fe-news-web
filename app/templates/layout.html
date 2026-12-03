@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <meta name="csrf-token" content="{{ csrf_token | default('') }}">
+    <title>{% block title %}FE News Tool{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/fpt-layout.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/styles.css') }}">
+    {% block head %}{% endblock %}
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+    <script src="{{ url_for('static', path='/js/main.js') }}"></script>
+    <script src="{{ url_for('static', path='/js/image-fallback.js') }}" defer></script>
+  </head>
+  <body class="bg-light d-flex flex-column min-vh-100">
+    <div class="sidebar-backdrop" data-sidebar-close></div>
+    <aside class="admin-sidebar" id="adminSidebar" aria-label="Main navigation">
+      <div class="sidebar-header">
+        <div class="lg__brand mb-0">
+          <a title="FE New" href="{{ '/crawling' if user and user.role.value == 'admin' else '/manual-news' }}">
+            <img src="{{ url_for('static', path='/images/Logo_FPT_University.webp') }}" alt="FE New">
+          </a>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a class="nav-link {{ 'active' if current_path.startswith('/manual-news') else '' }}" href="/manual-news">
+          <span class="nav-icon"><i class="bi bi-pencil-square" aria-hidden="true"></i></span>
+          <span class="nav-text">Manual News</span>
+        </a>
+
+        {% if user and user.role.value == 'admin' %}
+          <a class="nav-link {{ 'active' if current_path.startswith('/fe-news') else '' }}" href="/fe-news">
+            <span class="nav-icon"><i class="bi bi-pencil-square" aria-hidden="true"></i></span>
+            <span class="nav-text">FE News</span>
+          </a>
+          <a class="nav-link {{ 'active' if current_path.startswith('/crawling') else '' }}" href="/crawling">
+            <span class="nav-icon"><i class="bi bi-robot" aria-hidden="true"></i></span>
+            <span class="nav-text">Crawling</span>
+          </a>
+          <a class="nav-link {{ 'active' if current_path.startswith('/categories-filter') else '' }}" href="/categories-filter">
+            <span class="nav-icon"><i class="bi bi-gear" aria-hidden="true"></i></span>
+            <span class="nav-text">Categories Filter</span>
+          </a>
+          <a class="nav-link {{ 'active' if current_path.startswith('/setting-sites') else '' }}" href="/setting-sites">
+            <span class="nav-icon"><i class="bi bi-globe2" aria-hidden="true"></i></span>
+            <span class="nav-text">Setting Sites</span>
+          </a>
+          <a class="nav-link {{ 'active' if current_path.startswith('/news-management') else '' }}" href="/news-management">
+            <span class="nav-icon"><i class="bi bi-newspaper" aria-hidden="true"></i></span>
+            <span class="nav-text">News Management</span>
+          </a>
+          <a class="nav-link {{ 'active' if current_path.startswith('/user-management') else '' }}" href="/user-management">
+            <span class="nav-icon"><i class="bi bi-people" aria-hidden="true"></i></span>
+            <span class="nav-text">User Management</span>
+          </a>
+        {% endif %}
+      </nav>
+    </aside>
+
+    <div class="admin-main">
+      <nav class="navbar admin-navbar navbar-expand bg-white">
+        <div class="container-fluid px-3 px-lg-4">
+          <button class="sidebar-toggle" type="button" data-sidebar-toggle aria-controls="adminSidebar"
+            aria-expanded="true" aria-label="Toggle sidebar">
+            <span></span>
+            <span></span>
+            <span></span>
+          </button>
+
+          <div class="navbar-actions ms-auto">
+            <div class="dropdown">
+              <button class="profile-button dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <span class="profile-name d-none d-sm-inline">
+                  {{ user.username if user else 'Account' }}
+                  {% if user and user.role %}
+                    <small class="badge {{ 'bg-danger' if user.role.value == 'admin' else 'bg-primary' }} ms-1">{{ user.role.value }}</small>
+                  {% endif %}
+                </span>
+              </button>
+              <ul class="dropdown-menu dropdown-menu-end">
+                {% if user and user.role.value == 'admin' %}
+                  <li><a class="dropdown-item" href="/user-management"><i class="bi bi-people me-2"></i>User Management</a></li>
+                  <li><hr class="dropdown-divider"></li>
+                {% endif %}
+                <li>
+                  <form method="post" action="/logout" class="m-0">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token | default('') }}">
+                    <button type="submit" class="dropdown-item">
+                      <i class="bi bi-box-arrow-right me-2"></i>Sign out
+                    </button>
+                  </form>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <main class="dashboard-content">
+        <div class="container-fluid px-3 px-lg-4 py-4">
+          {% block content %}{% endblock %}
+        </div>
+      </main>
+    </div>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

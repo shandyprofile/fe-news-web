@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "shared/image.html" import image %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block body %}
+    <main class="dashboard" aria-labelledby="dashboard-title">
+      <p class="eyebrow">Foundation</p>
+      <h1 id="dashboard-title">{{ title }}</h1>
+      <p>The Python application shell is running.</p>
+      <p><a href="/api/v1/health">Check application health</a></p>
+      <section aria-labelledby="image-fallback-title">
+        <h2 id="image-fallback-title">Media fallback</h2>
+        {{ image(None, "Default news image") }}
+      </section>
+    </main>
+{% endblock %}

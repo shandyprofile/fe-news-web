@@ -1,0 +1,144 @@
+"""LLM-backed news classification with strict response validation."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+import json
+from typing import Any
+
+from .contracts import (
+    ClassificationCategoryInput,
+    ClassificationNewsInput,
+    ClassificationResultItem,
+    InvalidLLMResponseError,
+    LLMChatPort,
+)
+
+
+def prepare_news_for_prompt(
+    news: Iterable[ClassificationNewsInput],
+    *,
+    content_limit: int = 2500,
+) -> list[dict[str, Any]]:
+    """Keep title and summary intact while bounding long article content."""
+    prepared: list[dict[str, Any]] = []
+    for item in news:
+        content = item.content or ""
+        if len(content) > content_limit:
+            content = content[:content_limit] + "…"
+        prepared.append(
+            {
+                "id": item.id,
+                "title": item.title or "",
+                "summary": item.summary or "",
+                "content": content,
+            }
+        )
+    return prepared
+
+
+def build_classification_prompt(
+    categories: Iterable[ClassificationCategoryInput],
+    news: Iterable[ClassificationNewsInput],
+) -> str:
+    """Build the Vietnamese classification prompt matching legacy behavior."""
+    category_payload = [
+        {
+            "id": item.id,
+            "category": item.category,
+            "description": item.description or "",
+        }
+        for item in categories
+    ]
+    news_payload = prepare_news_for_prompt(news)
+    return (
+        "Bạn là hệ thống phân loại tin tức.\n\n"
+        "Nhiệm vụ của bạn là phân loại từng tin tức vào chính xác một category trong danh sách được cung cấp.\n"
+        "Bạn chỉ được chọn category có trong danh sách. Không được tạo category mới.\n\n"
+        "Danh sách category:\n"
+        f"{json.dumps(category_payload, ensure_ascii=False)}\n\n\n"
+        "Danh sách news:\n"
+        f"{json.dumps(news_payload, ensure_ascii=False)}\n\n"
+        "Yêu cầu:\n"
+        "1. Mỗi news phải được phân loại đúng một lần và giữ nguyên news ID.\n"
+        "2. category_id phải tồn tại trong danh sách category.\n"
+        "3. confidence phải là số trong khoảng từ 0 đến 1.\n"
+        "4. Chỉ trả về JSON hợp lệ theo format bên dưới. Không Markdown và không giải thích.\n"
+        "5. Nếu có category Tiêu Điểm thì chỉ được phân loại 1 tin duy nhất có confidence cao nhất được xếp vào.\n\n"
+        '{"results":[{"id":1,"category_id":1,"confidence":0.95}]}'
+    )
+
+
+def validate_classification_result(
+    payload: Any,
+    *,
+    news_ids: set[int],
+    category_ids: set[int],
+) -> list[ClassificationResultItem]:
+    """Validate that the LLM classified every news ID into a valid category."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        raise InvalidLLMResponseError("LLM returned a response without a valid results list.")
+
+    results = payload["results"]
+    if len(results) != len(news_ids):
+        raise InvalidLLMResponseError("LLM returned an incomplete or unexpected number of results.")
+
+    seen_ids: set[int] = set()
+    validated: list[ClassificationResultItem] = []
+    for result in results:
+        if not isinstance(result, dict):
+            raise InvalidLLMResponseError("LLM returned an invalid result item.")
+        news_id = result.get("id")
+        category_id = result.get("category_id")
+        confidence = result.get("confidence")
+        if type(news_id) is not int or news_id not in news_ids:
+            raise InvalidLLMResponseError("LLM returned an unknown news id.")
+        if news_id in seen_ids:
+            raise InvalidLLMResponseError("LLM returned duplicate news ids.")
+        if type(category_id) is not int or category_id not in category_ids:
+            raise InvalidLLMResponseError("LLM returned a category id outside the supplied categories.")
+        if (
+            isinstance(confidence, bool)
+            or not isinstance(confidence, (int, float))
+            or not 0 <= confidence <= 1
+        ):
+            raise InvalidLLMResponseError("LLM returned confidence outside the range 0 to 1.")
+        seen_ids.add(news_id)
+        validated.append(
+            ClassificationResultItem(
+                id=news_id,
+                category_id=category_id,
+                confidence=float(confidence),
+            )
+        )
+
+    if seen_ids != news_ids:
+        raise InvalidLLMResponseError("LLM did not classify every news item.")
+    return validated
+
+
+class NewsClassificationService:
+    """Framework-independent news classification service."""
+
+    def __init__(self, llm_client: LLMChatPort) -> None:
+        self._llm_client = llm_client
+
+    def classify(
+        self,
+        *,
+        news: Sequence[ClassificationNewsInput],
+        categories: Sequence[ClassificationCategoryInput],
+    ) -> list[ClassificationResultItem]:
+        """Classify news items against the provided categories."""
+        if not news or not categories:
+            return []
+        prompt = build_classification_prompt(categories, news)
+        payload = self._llm_client.classify_json(
+            system_prompt="You return only valid JSON.",
+            user_prompt=prompt,
+        )
+        return validate_classification_result(
+            payload,
+            news_ids={item.id for item in news},
+            category_ids={item.id for item in categories},
+        )

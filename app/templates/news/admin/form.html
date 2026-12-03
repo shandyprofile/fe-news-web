@@ -1,0 +1,116 @@
+{% extends "layout.html" %}
+{% block title %}{{ page_title | default('News') }}{% endblock %}
+
+{% block content %}
+<section class="row g-3">
+  <div class="col-12 col-xl-9">
+    <form class="panel needs-validation" method="POST" action="{{ form_action }}" enctype="multipart/form-data" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="panel-header">
+        <div>
+          <h2 class="h5 mb-1 section-title">
+            <i class="bi bi-newspaper"></i>
+            <span>{{ heading | default('News Information') }}</span>
+          </h2>
+          <p class="text-muted mb-0">{{ subtitle | default('Create or update news article content and publishing status.') }}</p>
+        </div>
+      </div>
+
+      {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <div class="row g-3">
+        <div class="col-md-8">
+          <label class="form-label" for="adminTitle">Title</label>
+          <input class="form-control" id="adminTitle" name="title" value="{{ form_data.get('title', '') }}" required>
+          <div class="invalid-feedback">Title is required.</div>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label" for="adminSiteId">Site</label>
+          <select class="form-select" id="adminSiteId" name="site_id">
+            <option value="">No site</option>
+            {% for site in sites %}
+              <option value="{{ site.id }}" {{ 'selected' if (form_data.get('site_id') | string) == (site.id | string) else '' }}>
+                {{ site.name }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="adminCategoryId">Category</label>
+          <select class="form-select" id="adminCategoryId" name="category_id">
+            <option value="">Empty</option>
+            {% for category in category_list %}
+              <option value="{{ category.id }}" {{ 'selected' if (form_data.get('category_id') | string) == (category.id | string) else '' }}>
+                {{ category.category }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="adminSourceUrl">Source URL</label>
+          <input class="form-control" id="adminSourceUrl" name="source_url" value="{{ form_data.get('source_url', '') }}" placeholder="https://example.com/news">
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="adminImage">Image</label>
+          <input type="file" class="form-control" id="adminImage" name="image" accept="image/*">
+          {% if form_data.get('image_url') %}
+            <div class="mt-2">
+              <img
+                src="{{ form_data.get('image_url') | safe_image_url }}"
+                alt="Preview"
+                class="img-thumbnail mb-2"
+                style="max-height: 100px;"
+                data-image-fallback="true"
+                data-fallback-src="{{ default_image_url }}">
+              <input type="text" class="form-control" value="{{ form_data.get('image_url') }}" readonly>
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="adminStatus">Status</label>
+          <select class="form-select" id="adminStatus" name="status">
+            {% for st in ['draft', 'approved', 'published', 'archived'] %}
+              <option value="{{ st }}" {{ 'selected' if (form_data.get('status') or 'draft') == st else '' }}>{{ st }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label" for="adminCreatedType">Created Type</label>
+          <select class="form-select" id="adminCreatedType" name="created_type">
+            {% for ct in ['manual', 'crawler'] %}
+              <option value="{{ ct }}" {{ 'selected' if (form_data.get('created_type') or 'manual') == ct else '' }}>{{ ct }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label" for="adminSummary">Summary</label>
+          <textarea class="form-control" id="adminSummary" name="summary" rows="3">{{ form_data.get('summary', '') }}</textarea>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label" for="adminContent">Content</label>
+          <textarea class="form-control" id="adminContent" name="content" rows="12" required>{{ form_data.get('content', '') }}</textarea>
+          <div class="invalid-feedback">Content is required.</div>
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 mt-4">
+        <a href="{{ cancel_url | default('/news-management') }}" class="btn btn-outline-secondary">Cancel</a>
+        <button class="btn btn-primary" type="submit">
+          <i class="bi bi-check-circle"></i>
+          {{ submit_label | default('Save Changes') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

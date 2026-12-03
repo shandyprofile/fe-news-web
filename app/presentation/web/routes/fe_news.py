@@ -1,0 +1,394 @@
+"""Server-rendered FE News curation and newsletter routes."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from typing import Annotated
+
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel
+
+from app.ai.contracts import (
+    ClassificationConfigurationError,
+    InvalidLLMResponseError,
+    LLMRequestError,
+    LLMTimeoutError,
+)
+from app.application.ai.classify_news import ClassifyNews
+from app.application.identity.principal import AuthenticatedPrincipal
+from app.application.news.manage_news import ManageNews
+from app.application.ports.repositories import (
+    NewsletterNewsSelection,
+    UpdateNewsInput,
+)
+from app.application.publication.manage_newsletters import ManageNewsletters
+from app.application.sources.manage_sources import ManageSources
+from app.application.taxonomy.manage_categories import ManageCategories
+from app.infrastructure.storage.media_store import InvalidImageUpload, save_uploaded_image
+from app.presentation.web.dependencies import (
+    render_page,
+    require_web_admin,
+    verify_csrf_token,
+)
+
+router = APIRouter(prefix="/fe-news", include_in_schema=False)
+
+
+class _NewsletterSelectionItem(BaseModel):
+    id: int
+    category: str | None = None
+
+
+class _CreateByNewsListRequest(BaseModel):
+    newsList: list[_NewsletterSelectionItem]
+
+
+class _ClassifyNewsRequest(BaseModel):
+    news_ids: list[int] | None = None
+    crawl_job_id: str | None = None
+
+
+def _classify_uc(request: Request) -> ClassifyNews:
+    return request.app.state.classify_news
+
+
+def _news_uc(request: Request) -> ManageNews:
+    return request.app.state.manage_news
+
+
+def _categories_uc(request: Request) -> ManageCategories:
+    return request.app.state.manage_categories
+
+
+def _newsletters_uc(request: Request) -> ManageNewsletters:
+    return request.app.state.manage_newsletters
+
+
+def _sources_uc(request: Request) -> ManageSources:
+    return request.app.state.manage_sources
+
+
+def _parse_optional_int(raw: str) -> int | None:
+    trimmed = raw.strip()
+    if not trimmed:
+        return None
+    try:
+        return int(trimmed)
+    except ValueError:
+        return None
+
+
+def _serialize_news_item(item) -> dict[str, object]:
+    payload = asdict(item.news)
+    if payload.get("created_at") is not None:
+        payload["created_at"] = payload["created_at"].isoformat()
+    if payload.get("updated_at") is not None:
+        payload["updated_at"] = payload["updated_at"].isoformat()
+    if payload.get("approved_at") is not None:
+        payload["approved_at"] = payload["approved_at"].isoformat()
+    return payload
+
+
+@router.get("/", response_class=HTMLResponse)
+def fe_news_index(
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+) -> HTMLResponse:
+    """Render the FE News drag-and-drop curation board and newsletter list."""
+    categories = _categories_uc(request).list_categories()
+    drafts = _news_uc(request).list_drafts()
+    newsletters = _newsletters_uc(request).list_newsletters()
+
+    serialized_drafts = [_serialize_news_item(item) for item in drafts]
+    category_list_data = [
+        {
+            "id": cat.id,
+            "category": cat.category,
+            "description": cat.description or "",
+            "sort_order": cat.sort_order,
+            "news": [n for n in serialized_drafts if n.get("category_id") == cat.id],
+        }
+        for cat in categories
+    ]
+    uncategorized_news_data = [n for n in serialized_drafts if n.get("category_id") is None]
+
+    return render_page(
+        request,
+        "news/curation/index.html",
+        {
+            "title": "FE News",
+            "category_list_data": category_list_data,
+            "uncategorized_news_data": uncategorized_news_data,
+            "newsletters": newsletters,
+        },
+        principal=principal,
+    )
+
+
+@router.post("/create-by-news-list")
+def fe_news_create_newsletter(
+    payload: _CreateByNewsListRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+) -> JSONResponse:
+    """Create a draft newsletter from selected news items."""
+    verify_csrf_token(request, principal)
+    selections = [
+        NewsletterNewsSelection(news_id=item.id, category=item.category)
+        for item in payload.newsList
+    ]
+    newsletter = _newsletters_uc(request).create_newsletter(
+        selections,
+        created_by=principal.user_id,
+    )
+    return JSONResponse({"success": True, "newsletter_id": newsletter.id})
+
+
+@router.post("/classify")
+def fe_news_classify(
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+    payload: _ClassifyNewsRequest | None = Body(default=None),
+) -> JSONResponse:
+    """Auto-classify draft news items and persist category assignments."""
+    verify_csrf_token(request, principal)
+    crawl_job_id = payload.crawl_job_id if payload is not None else None
+    requested_ids = payload.news_ids if payload is not None else None
+    manage_jobs = getattr(request.app.state, "manage_crawl_jobs", None)
+
+    if crawl_job_id and manage_jobs is not None:
+        if not manage_jobs.try_start_classification(crawl_job_id):
+            existing = manage_jobs.get_job(crawl_job_id)
+            return JSONResponse(
+                {
+                    "status": "skipped",
+                    "classification_status": existing.classification_status,
+                    "results": existing.classification_result or [],
+                }
+            )
+        if requested_ids is None:
+            existing = manage_jobs.get_job(crawl_job_id)
+            requested_ids = existing.imported_news_ids
+        if not requested_ids:
+            manage_jobs.mark_classification_completed(crawl_job_id, results=[])
+            return JSONResponse(
+                {
+                    "status": "success",
+                    "classification_status": "COMPLETED",
+                    "results": [],
+                }
+            )
+
+    try:
+        results = _classify_uc(request).classify_drafts(
+            news_ids=requested_ids,
+            persist=True,
+        )
+    except ClassificationConfigurationError as exc:
+        if crawl_job_id and manage_jobs is not None:
+            manage_jobs.mark_classification_failed(crawl_job_id, error_message=str(exc))
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except LLMTimeoutError as exc:
+        if crawl_job_id and manage_jobs is not None:
+            manage_jobs.mark_classification_failed(crawl_job_id, error_message=str(exc))
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except (LLMRequestError, InvalidLLMResponseError) as exc:
+        if crawl_job_id and manage_jobs is not None:
+            manage_jobs.mark_classification_failed(crawl_job_id, error_message=str(exc))
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    serialized = [
+        {
+            "id": item.id,
+            "category_id": item.category_id,
+            "confidence": item.confidence,
+        }
+        for item in results
+    ]
+    if crawl_job_id and manage_jobs is not None:
+        manage_jobs.mark_classification_completed(crawl_job_id, results=serialized)
+
+    return JSONResponse(
+        {
+            "status": "success",
+            "classification_status": "COMPLETED" if crawl_job_id else None,
+            "results": serialized,
+        }
+    )
+
+
+@router.get("/get-template/{newsletter_id}", response_class=HTMLResponse)
+def fe_news_preview_template(
+    newsletter_id: int,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+) -> HTMLResponse:
+    """Read-only newsletter template preview (never mutates publication status on GET)."""
+    detail = _newsletters_uc(request).get_newsletter_detail(newsletter_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Newsletter not found.")
+
+    nl = detail.newsletter
+    display_dt = nl.published_at or nl.created_at
+    published_date_label = (
+        f"ngày {display_dt.day:02d} tháng {display_dt.month:02d} năm {display_dt.year}"
+        if display_dt is not None
+        else ""
+    )
+    return render_page(
+        request,
+        "newsletters/template1.html",
+        {
+            "title": "Newsletter Template",
+            "newsletter": nl,
+            "groups": detail.groups,
+            "uncategorized_news": detail.uncategorized_news,
+            "published_date_label": published_date_label,
+        },
+        principal=principal,
+    )
+
+
+@router.post("/publish/{newsletter_id}", response_class=RedirectResponse)
+def fe_news_publish_newsletter(
+    newsletter_id: int,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+    csrf_token: str = Form(""),
+) -> RedirectResponse:
+    """Explicitly publish a curated newsletter."""
+    verify_csrf_token(request, principal, csrf_token)
+    _newsletters_uc(request).publish_newsletter(newsletter_id, published_by=principal.user_id)
+    return RedirectResponse(url=f"/fe-news/get-template/{newsletter_id}", status_code=303)
+
+
+@router.post("/newsletter-delete/{newsletter_id}", response_class=RedirectResponse)
+def fe_news_delete_newsletter(
+    newsletter_id: int,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+    csrf_token: str = Form(""),
+) -> RedirectResponse:
+    """Delete a newsletter and release its articles back to draft."""
+    verify_csrf_token(request, principal, csrf_token)
+    _newsletters_uc(request).delete_newsletter(newsletter_id)
+    return RedirectResponse(url="/fe-news", status_code=303)
+
+
+@router.get("/edit-new/{news_id}", response_model=None)
+def fe_news_edit_item_form(
+    news_id: int,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+) -> HTMLResponse | RedirectResponse:
+    """Render edit form for a curated news item."""
+    news = _news_uc(request).get_news(news_id)
+    if news is None:
+        return RedirectResponse(url="/fe-news", status_code=303)
+    return render_page(
+        request,
+        "news/admin/form.html",
+        {
+            "page_title": "Edit News",
+            "heading": "Edit News",
+            "form_action": f"/fe-news/edit-new/{news_id}",
+            "submit_label": "Save Changes",
+            "cancel_url": "/fe-news",
+            "sites": _sources_uc(request).list_sites(),
+            "category_list": _categories_uc(request).list_categories(),
+            "form_data": {
+                "title": news.title,
+                "summary": news.summary or "",
+                "content": news.content,
+                "site_id": news.site_id,
+                "category_id": news.category_id,
+                "source_url": news.source_url or "",
+                "image_url": news.image_url or "",
+                "status": news.status or "draft",
+                "created_type": news.created_type or "manual",
+            },
+            "error": None,
+        },
+        principal=principal,
+    )
+
+
+@router.post("/edit-new/{news_id}", response_model=None)
+async def fe_news_edit_item_submit(
+    news_id: int,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+    csrf_token: str = Form(""),
+    title: str = Form(""),
+    content: str = Form(""),
+    summary: str = Form(""),
+    site_id: str = Form(""),
+    category_id: str = Form(""),
+    source_url: str = Form(""),
+    status: str = Form("draft"),
+    created_type: str = Form("manual"),
+    image: UploadFile | None = File(None),
+) -> HTMLResponse | RedirectResponse:
+    """Save edits to a news item from the FE News board."""
+    verify_csrf_token(request, principal, csrf_token)
+    existing = _news_uc(request).get_news(news_id)
+    if existing is None:
+        return RedirectResponse(url="/fe-news", status_code=303)
+
+    image_url = existing.image_url
+    if image is not None and image.filename:
+        raw_bytes = await image.read()
+        try:
+            image_url = save_uploaded_image(
+                raw_bytes,
+                upload_dir=request.app.state.settings.upload_dir,
+                subfolder="news",
+            )
+        except InvalidImageUpload as exc:
+            return render_page(
+                request,
+                "news/admin/form.html",
+                {
+                    "page_title": "Edit News",
+                    "heading": "Edit News",
+                    "form_action": f"/fe-news/edit-new/{news_id}",
+                    "submit_label": "Save Changes",
+                    "cancel_url": "/fe-news",
+                    "sites": _sources_uc(request).list_sites(),
+                    "category_list": _categories_uc(request).list_categories(),
+                    "form_data": {
+                        "title": title,
+                        "summary": summary,
+                        "content": content,
+                        "site_id": site_id,
+                        "category_id": category_id,
+                        "source_url": source_url,
+                        "image_url": existing.image_url or "",
+                        "status": status,
+                        "created_type": created_type,
+                    },
+                    "error": str(exc),
+                },
+                principal=principal,
+                status_code=400,
+            )
+
+    _news_uc(request).update_news(
+        news_id,
+        UpdateNewsInput(
+            site_id=_parse_optional_int(site_id),
+            title=title.strip(),
+            summary=summary.strip() or None,
+            content=content,
+            category=existing.category,
+            category_id=_parse_optional_int(category_id),
+            tags=existing.tags,
+            image_url=image_url,
+            source_url=source_url.strip() or None,
+            status=status or "draft",
+            created_type=created_type if created_type in {"manual", "crawler"} else "manual",
+        ),
+        acting_user_id=principal.user_id,
+    )
+    return RedirectResponse(url="/fe-news", status_code=303)

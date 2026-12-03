@@ -1,0 +1,63 @@
+<div class="row g-3">
+  <div class="col-md-8">
+    <label class="form-label" for="title-new">Title</label>
+    <input class="form-control" name="title" id="title-new" value="{{ form_data.get('title', '') }}" required>
+    <div class="invalid-feedback">Title is required.</div>
+  </div>
+
+  <div class="col-md-4">
+    <label class="form-label" for="manualSiteId">Site</label>
+    <select class="form-select" id="manualSiteId" name="site_id">
+      <option value="">No site</option>
+      {% for site in sites %}
+        <option value="{{ site.id }}" {{ 'selected' if (form_data.get('site_id') | string) == (site.id | string) else '' }}>
+          {{ site.name }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="col-md-6">
+    <label class="form-label" for="category_id">Category</label>
+    <div class="d-flex gap-2">
+      <select class="form-select" name="category_id" id="category_id">
+        <option value="">Empty</option>
+        {% for category in category_list %}
+          <option value="{{ category.id }}" {{ 'selected' if (form_data.get('category_id') | string) == (category.id | string) else '' }}>
+            {{ category.category }}
+          </option>
+        {% endfor %}
+      </select>
+      <button id="btnClassifyNews" type="button" class="btn btn-primary btn-sm w-25" title="Auto-classify with AI">
+        <i class="bi bi-search"></i>
+        Auto
+      </button>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <label class="form-label" for="manualSourceUrl">Source URL</label>
+    <input class="form-control" id="manualSourceUrl" name="source_url" value="{{ form_data.get('source_url', '') }}" placeholder="https://example.com/news">
+  </div>
+
+  <div class="col-md-6">
+    <label class="form-label" for="manualImage">Image</label>
+    <input type="file" class="form-control" id="manualImage" name="image" accept="image/*">
+    {% if form_data.get('image_url') %}
+      <div class="mt-2">
+        <input type="text" class="form-control mt-2" value="{{ form_data.get('image_url') }}" readonly>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="col-12">
+    <label class="form-label" for="content-new">Content</label>
+    <textarea class="form-control" id="content-new" name="content" rows="12" required>{{ form_data.get('content', '') }}</textarea>
+    <div class="invalid-feedback">Content is required.</div>
+  </div>
+
+  <div class="col-12">
+    <label class="form-label" for="summary-new">Summary</label>
+    <textarea class="form-control" name="summary" id="summary-new" rows="3">{{ form_data.get('summary', '') }}</textarea>
+  </div>
+</div>
