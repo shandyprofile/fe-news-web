@@ -1,0 +1,8 @@
+Title: Học sinh FPT School Bắc Giang xuất sắc tại VEX IQ 2026
+URL: https://fschool.fpt.edu.vn/vex-iq-2026-fpt-school-bac-giang/
+
+Tại VEX IQ 2026, học sinh FPT School Bắc Giang đã ghi dấu ấn với thành tích Top 4 và nhận giải thưởng Energy Award. Sự kiện diễn ra từ 21-22/11/2026 tại Trường Đại học Sư phạm Thái Nguyên, nơi các đội thi thể hiện kỹ năng lập trình robot và sáng tạo trong lĩnh vực Robotics.
+
+Images:
+- data/jobs/722e8261e4064d6f/tmp/outputs/images/fschool_news_08/img_01.webp
+- data/jobs/722e8261e4064d6f/tmp/outputs/images/fschool_news_08/img_02.webp

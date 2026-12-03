@@ -1,0 +1,25 @@
+{
+  "sources": [
+    {
+      "name": "Đại học FPT",
+      "type": "web",
+      "url": "https://daihoc.fpt.edu.vn/tin-tuc-su-kien/",
+      "is_listing": true,
+      "slug": "daihoc_fpt"
+    },
+    {
+      "name": "Chúng Ta",
+      "type": "web",
+      "url": "https://chungta.vn/",
+      "is_listing": true,
+      "slug": "chungta_vn"
+    },
+    {
+      "name": "F School",
+      "type": "web",
+      "url": "https://fschool.fpt.edu.vn/news/",
+      "is_listing": true,
+      "slug": "fschool_news"
+    }
+  ]
+}

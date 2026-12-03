@@ -1,0 +1,7 @@
+Title: MÁ HOÀI: Điểm tựa cho học sinh Fschool Tây Hà Nội
+URL: https://fschool.fpt.edu.vn/ma-hoai-can-bo-y-te-fschool-tay-ha-noi/
+
+Bài viết giới thiệu về 'MÁ HOÀI', một nhân vật quan trọng tại Trường THPT FPT Tây Hà Nội, người luôn đồng hành và hỗ trợ học sinh trong quá trình học tập. Với sự tận tâm và chuyên môn, MÁ HOÀI không chỉ chăm sóc sức khỏe mà còn tạo môi trường học tập an toàn, giúp học sinh phát triển toàn diện.
+
+Images:
+- tmp/outputs/images/fschool_news_12/img_01.webp

@@ -1,0 +1,11 @@
+{
+  "sources": [
+    {
+      "name": "F School",
+      "type": "web",
+      "url": "https://fschool.fpt.edu.vn/news/",
+      "is_listing": true,
+      "slug": "fschool_news"
+    }
+  ]
+}

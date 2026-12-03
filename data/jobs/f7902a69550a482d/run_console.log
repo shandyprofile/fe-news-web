@@ -1,0 +1,70 @@
+================================================================================
+Listing Pipeline (topic-filtered, screenshot-based)
+================================================================================
+
+Config: /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/f7902a69550a482d/config/pipeline_config.json
+  LLM model:           gpt-4o-mini
+  Viewport:            1280x800
+  Headless:            True
+  Topic filter:        disabled (all news)
+  Window:              sliding 24h: 2026-12-02 14:04 → 2026-12-03 14:04 VN
+  Max tabs parallel:   3
+  Max listing pages:   10
+  Wait per page (sec): 4.0
+  Cache enabled:       False
+  Hard budget cap:     $2.0000
+
+
+================================================================================
+BATCH MODE — 4 sources (0 web, 4 RSS)
+Topic filter: disabled (all news)
+Window:       sliding 24h: 2026-12-02 14:04 → 2026-12-03 14:04 VN
+================================================================================
+
+
+[RSS 1/4] https://fetchrss.com/feed/1vxgxf0sKGlW1w4Fq16c13ec.rss
+
+================================================================================
+RSS PIPELINE — https://fetchrss.com/feed/1vxgxf0sKGlW1w4Fq16c13ec.rss
+Window: sliding 24h: 2026-12-02 14:04 → 2026-12-03 14:04 VN
+================================================================================
+[RSS] https://fetchrss.com/feed/1vxgxf0sKGlW1w4Fq16c13ec.rss — total=15 kept=0 skipped_fb_media=0 skipped_out_of_window=15 skipped_undated=0
+WARNING: no articles in feed after filtering (check window, feed reachability, and Facebook-media skips above).
+
+[RSS 2/4] https://fetchrss.com/feed/1vxgxf0sKGlW1w4FpoFssEpG.rss
+
+================================================================================
+RSS PIPELINE — https://fetchrss.com/feed/1vxgxf0sKGlW1w4FpoFssEpG.rss
+Window: sliding 24h: 2026-12-02 14:04 → 2026-12-03 14:04 VN
+================================================================================
+[RSS] https://fetchrss.com/feed/1vxgxf0sKGlW1w4FpoFssEpG.rss — total=15 kept=0 skipped_fb_media=15 skipped_out_of_window=0 skipped_undated=0
+WARNING: no articles in feed after filtering (check window, feed reachability, and Facebook-media skips above).
+
+[RSS 3/4] https://fetchrss.com/feed/1vxgxf0sKGlW1w4FpZFMxFaU.rss
+
+================================================================================
+RSS PIPELINE — https://fetchrss.com/feed/1vxgxf0sKGlW1w4FpZFMxFaU.rss
+Window: sliding 24h: 2026-12-02 14:04 → 2026-12-03 14:04 VN
+================================================================================
+[RSS] https://fetchrss.com/feed/1vxgxf0sKGlW1w4FpZFMxFaU.rss — total=15 kept=0 skipped_fb_media=9 skipped_out_of_window=6 skipped_undated=0
+WARNING: no articles in feed after filtering (check window, feed reachability, and Facebook-media skips above).
+
+[RSS 4/4] https://fetchrss.com/feed/1vxgxf0sKGlW1w4Foo6yB6IU.rss
+
+================================================================================
+RSS PIPELINE — https://fetchrss.com/feed/1vxgxf0sKGlW1w4Foo6yB6IU.rss
+Window: sliding 24h: 2026-12-02 14:04 → 2026-12-03 14:04 VN
+================================================================================
+[RSS] https://fetchrss.com/feed/1vxgxf0sKGlW1w4Foo6yB6IU.rss — total=15 kept=0 skipped_fb_media=3 skipped_out_of_window=12 skipped_undated=0
+WARNING: no articles in feed after filtering (check window, feed reachability, and Facebook-media skips above).
+
+========================================================================
+OpenAI CUA cost summary — model=gpt-4o-mini
+  calls            : 0
+  input tokens     : 0 (cached 0)
+  output tokens    : 0
+  total cost (USD) : $0.0000  / cap $2.00
+========================================================================
+================================================================================
+Took 5.5995 seconds
+================================================================================

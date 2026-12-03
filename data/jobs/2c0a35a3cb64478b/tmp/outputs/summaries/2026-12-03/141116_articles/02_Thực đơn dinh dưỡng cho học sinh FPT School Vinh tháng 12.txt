@@ -1,0 +1,8 @@
+Title: Thực đơn dinh dưỡng cho học sinh FPT School Vinh tháng 12
+URL: https://fschool.fpt.edu.vn/thuc-don-tuan-1-tuan-2-thang-12-tai-fpt-school-vinh-dam-bao-dinh-duong-tiep-nang-luong-cho-hoc-sinh/
+
+FPT School Vinh công bố thực đơn cho tuần 1 và tuần 2 tháng 12, nhằm đảm bảo dinh dưỡng và cung cấp năng lượng cho học sinh. Thực đơn được thiết kế đa dạng, cân bằng các nhóm chất dinh dưỡng, hỗ trợ sức khỏe và phát triển toàn diện cho học sinh trong môi trường học tập.
+
+Images:
+- tmp/outputs/images/fschool_news_02/img_01.webp
+- tmp/outputs/images/fschool_news_02/img_02.webp

@@ -1,0 +1,8 @@
+Title: Chung kết STEMPETITION 2026-2027 tại FPT Quy Nhơn
+URL: https://fschool.fpt.edu.vn/stempetition-2026-2027-thpt-fpt-quy-nhon/
+
+Chung kết STEMPETITION 2026-2027 diễn ra tại Trường THPT FPT Quy Nhơn, mang đến cơ hội cho học sinh thể hiện khả năng sáng tạo và ứng dụng công nghệ. Sự kiện thu hút nhiều sản phẩm sáng tạo, giải pháp công nghệ, góp phần phát huy tư duy và kỹ năng của học sinh, hướng tới tương lai.
+
+Images:
+- tmp/outputs/images/fschool_news_03/img_01.webp
+- tmp/outputs/images/fschool_news_03/img_02.webp

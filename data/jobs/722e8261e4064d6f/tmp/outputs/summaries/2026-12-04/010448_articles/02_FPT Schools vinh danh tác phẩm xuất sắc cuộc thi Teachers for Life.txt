@@ -1,0 +1,8 @@
+Title: FPT Schools vinh danh tác phẩm xuất sắc cuộc thi Teachers for Life
+URL: https://fschool.fpt.edu.vn/fpt-schools-vinh-danh-nhung-tac-pham-bao-tuong-xuat-sac-trong-cuoc-thi-teachers-for-life/
+
+FPT Schools đã tổ chức lễ vinh danh các tác phẩm báo tường xuất sắc trong cuộc thi Teachers for Life, diễn ra vào ngày 20/11. Cuộc thi nhằm khuyến khích sự sáng tạo và lòng yêu thương của học sinh đối với thầy cô. Các tác phẩm được đánh giá cao về tính sáng tạo và ý nghĩa, thể hiện sự kết nối giữa học sinh và giáo viên.
+
+Images:
+- data/jobs/722e8261e4064d6f/tmp/outputs/images/fschool_news_02/img_01.webp
+- data/jobs/722e8261e4064d6f/tmp/outputs/images/fschool_news_02/img_02.webp

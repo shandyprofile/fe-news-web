@@ -1,0 +1,346 @@
+================================================================================
+Listing Pipeline (topic-filtered, screenshot-based)
+================================================================================
+
+Config: /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/2c0a35a3cb64478b/config/pipeline_config.json
+  LLM model:           gpt-4o-mini
+  Viewport:            1280x800
+  Headless:            True
+  Topic filter:        disabled (all news)
+  Window:              sliding 24h: 2026-12-02 14:05 → 2026-12-03 14:05 VN
+  Max tabs parallel:   3
+  Max listing pages:   10
+  Wait per page (sec): 4.0
+  Cache enabled:       False
+  Hard budget cap:     $2.0000
+
+
+================================================================================
+BATCH MODE — 3 sources (3 web, 0 RSS)
+Topic filter: disabled (all news)
+Window:       sliding 24h: 2026-12-02 14:05 → 2026-12-03 14:05 VN
+================================================================================
+
+
+[Web 1/3] slug=daihoc_fpt
+
+================================================================================
+LISTING PIPELINE — slug=daihoc_fpt
+================================================================================
+  URL:    https://daihoc.fpt.edu.vn/tin-tuc-su-kien/
+  Topic filter: disabled (all news)
+  Window: sliding 24h: 2026-12-02 14:05 → 2026-12-03 14:05 VN
+  Model:  gpt-4o-mini
+
+[1/4] Auto-detecting sitemaps for https://daihoc.fpt.edu.vn/tin-tuc-su-kien/...
+[Sitemap] https://daihoc.fpt.edu.vn/news-sitemap.xml responded but is not XML sitemap (skipped)
+[Sitemap] autodetect for https://daihoc.fpt.edu.vn: ['https://daihoc.fpt.edu.vn/sitemap_index.xml', 'https://daihoc.fpt.edu.vn/sitemap.xml', 'https://daihoc.fpt.edu.vn/wp-sitemap.xml', 'https://daihoc.fpt.edu.vn/post-sitemap.xml']
+[1/4] Walking 4 sitemap(s) for window sliding 24h: 2026-12-02 14:05 → 2026-12-03 14:05 VN...
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/page-sitemap.xml
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/campus_page-sitemap.xml
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/category-sitemap.xml
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/event_category-sitemap.xml
+[Sitemap] index https://daihoc.fpt.edu.vn/sitemap_index.xml: enqueued 53 child sitemaps, skipped 4 landing/hub
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap1.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap2.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap3.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap4.xml: urls=199 kept=0 out_of_window=199 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap5.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap6.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap7.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap8.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap9.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap10.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap11.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap12.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap13.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap14.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap15.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap16.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap17.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap18.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap19.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap20.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap21.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap22.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap23.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap24.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap25.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap26.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap27.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap28.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap29.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap30.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap31.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap32.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap33.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap34.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap35.xml: urls=199 kept=0 out_of_window=199 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap36.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap37.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap38.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap39.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap40.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap41.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap42.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap43.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap44.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap45.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap46.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap47.xml: urls=62 kept=0 out_of_window=62 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/r3d-sitemap.xml: urls=4 kept=0 out_of_window=3 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/major-sitemap.xml: urls=40 kept=0 out_of_window=39 undated=0
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/page-sitemap.xml
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/campus_page-sitemap.xml
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/category-sitemap.xml
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/event_category-sitemap.xml
+[Sitemap] index https://daihoc.fpt.edu.vn/sitemap.xml: enqueued 53 child sitemaps, skipped 4 landing/hub
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap1.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap2.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap3.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap4.xml: urls=199 kept=0 out_of_window=199 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap5.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap6.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap7.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap8.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap9.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap10.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap11.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap12.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap13.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap14.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap15.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap16.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap17.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap18.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap19.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap20.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap21.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap22.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap23.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap24.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap25.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap26.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap27.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap28.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap29.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap30.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap31.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap32.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap33.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap34.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap35.xml: urls=199 kept=0 out_of_window=199 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap36.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap37.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap38.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap39.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap40.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap41.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap42.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap43.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap44.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap45.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap46.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap47.xml: urls=62 kept=0 out_of_window=62 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/r3d-sitemap.xml: urls=4 kept=0 out_of_window=3 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/major-sitemap.xml: urls=40 kept=0 out_of_window=39 undated=0
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/page-sitemap.xml
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/campus_page-sitemap.xml
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/category-sitemap.xml
+[Sitemap] skip landing/hub child: https://daihoc.fpt.edu.vn/event_category-sitemap.xml
+[Sitemap] index https://daihoc.fpt.edu.vn/wp-sitemap.xml: enqueued 53 child sitemaps, skipped 4 landing/hub
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap1.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap2.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap3.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap4.xml: urls=199 kept=0 out_of_window=199 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap5.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap6.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap7.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap8.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap9.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap10.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap11.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap12.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap13.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap14.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap15.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap16.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap17.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap18.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap19.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap20.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap21.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap22.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap23.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap24.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap25.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap26.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap27.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap28.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap29.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap30.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap31.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap32.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap33.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap34.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap35.xml: urls=199 kept=0 out_of_window=199 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap36.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap37.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap38.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap39.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap40.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap41.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap42.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap43.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap44.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap45.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap46.xml: urls=200 kept=0 out_of_window=200 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap47.xml: urls=62 kept=0 out_of_window=62 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/r3d-sitemap.xml: urls=4 kept=0 out_of_window=3 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/major-sitemap.xml: urls=40 kept=0 out_of_window=39 undated=0
+[Sitemap] https://daihoc.fpt.edu.vn/post-sitemap.xml: urls=200 kept=0 out_of_window=200 undated=0
+      Sitemap: total_urls=28112 in_window=0 out_of_window=28106 undated=0 errors=0
+      No article links discovered — aborting this source.
+
+[Web 2/3] slug=chungta_vn
+
+================================================================================
+LISTING PIPELINE — slug=chungta_vn
+================================================================================
+  URL:    https://chungta.vn/
+  Topic filter: disabled (all news)
+  Window: sliding 24h: 2026-12-02 14:05 → 2026-12-03 14:05 VN
+  Model:  gpt-4o-mini
+
+[1/4] Auto-detecting sitemaps for https://chungta.vn/...
+[Sitemap] https://chungta.vn/sitemap_index.xml responded but is not XML sitemap (skipped)
+[Sitemap] https://chungta.vn/sitemap.xml responded but is not XML sitemap (skipped)
+[Sitemap] https://chungta.vn/wp-sitemap.xml responded but is not XML sitemap (skipped)
+[Sitemap] https://chungta.vn/post-sitemap.xml responded but is not XML sitemap (skipped)
+[Sitemap] https://chungta.vn/news-sitemap.xml responded but is not XML sitemap (skipped)
+[Sitemap] autodetect for https://chungta.vn: none found
+      [Sitemap] none found — falling back to listing pagination.
+[1/4] Walking listing pages (max 10)...
+      [Paginate] page 1 returned no links — retrying once...
+      [Paginate] page 1 returned no links — stopping.
+      Aggregated 0 unique article links across pagination.
+      No article links discovered — aborting this source.
+
+[Web 3/3] slug=fschool_news
+
+================================================================================
+LISTING PIPELINE — slug=fschool_news
+================================================================================
+  URL:    https://fschool.fpt.edu.vn/news/
+  Topic filter: disabled (all news)
+  Window: sliding 24h: 2026-12-02 14:05 → 2026-12-03 14:05 VN
+  Model:  gpt-4o-mini
+
+[1/4] Auto-detecting sitemaps for https://fschool.fpt.edu.vn/news/...
+[Sitemap] https://fschool.fpt.edu.vn/sitemap_index.xml responded but is not XML sitemap (skipped)
+[Sitemap] autodetect for https://fschool.fpt.edu.vn: ['https://fschool.fpt.edu.vn/sitemap.xml', 'https://fschool.fpt.edu.vn/wp-sitemap.xml', 'https://fschool.fpt.edu.vn/post-sitemap.xml', 'https://fschool.fpt.edu.vn/news-sitemap.xml']
+[1/4] Walking 4 sitemap(s) for window sliding 24h: 2026-12-02 14:05 → 2026-12-03 14:05 VN...
+[Sitemap] skip landing/hub child: https://fschool.fpt.edu.vn/page-sitemap.xml
+[Sitemap] index https://fschool.fpt.edu.vn/sitemap.xml: enqueued 6 child sitemaps, skipped 1 landing/hub
+[Sitemap] https://fschool.fpt.edu.vn/sitemap-misc.xml: urls=1 kept=0 out_of_window=0 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap.xml: urls=1000 kept=0 out_of_window=958 undated=31
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap2.xml: urls=1000 kept=0 out_of_window=982 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap3.xml: urls=1000 kept=0 out_of_window=994 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap4.xml: urls=1000 kept=0 out_of_window=942 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap5.xml: urls=635 kept=21 out_of_window=604 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/wp-sitemap.xml: urls=0 kept=0 out_of_window=0 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap.xml: urls=1000 kept=0 out_of_window=958 undated=31
+[Sitemap] https://fschool.fpt.edu.vn/news-sitemap.xml: urls=0 kept=0 out_of_window=0 undated=0
+      Sitemap: total_urls=5636 in_window=21 out_of_window=5438 undated=31 errors=0
+
+[2/4] Screenshotting all 21 articles (3 tabs in parallel)...
+      Captured 21/21 screenshots successfully.
+
+[3/4] Classifying screenshots (topic=disabled (all news), window=sliding 24h: 2026-12-02 14:05 → 2026-12-03 14:05 VN)...
+      Kept 18/21 articles (window only match). Classification tokens: 545084
+        ✗ [article=True topic=True date=False] Fschooolers giành 5 giải tại vòng loại VEX IQ miền Trung — Ngày đăng được ghi ở đầu trang.
+        ✗ [article=True topic=True date=False] Fschooolers giành 3 giải tại chung kết Sáng tạo cùng AI 2026 — Ngày đăng được tìm thấy ở đầu trang.
+        ✗ [article=True topic=True date=False] FPT School Hà Nam công khai suất ăn bán trú tháng 12/2026 — Ngày đăng được ghi ở đầu trang.
+        ✓ [article=True topic=True date=True] TỪ Ý TƯỞNG ĐẾN KẾ HOẠCH KINH DOANH: FSCHOOLERS THỬ SỨC VỚI T — 2026-12-02T14:09:08 [dom]
+        ✓ [article=True topic=True date=True] Thực đơn tuần 1 & tuần 2 tháng 12 tại FPT School Vinh: Đảm b — 2026-12-02T14:11:16 [dom]
+        ✓ [article=True topic=True date=True] Chung kết STEMPETITION 2026 2027 tại FPT Quy Nhơn — 2026-12-02T14:18:21 [dom]
+        ✓ [article=True topic=True date=True] Học sinh FSchool Tây Hà Nội trải nghiệm thực đơn bán trú thá — 2026-12-02T14:30:04 [dom]
+        ✓ [article=True topic=True date=True] CHÚC MỪNG GIÁO VIÊN TRƯỜNG THPT FPT ĐẠT GIẢI NHÌ TẠI HỘI THI — 2026-12-02T14:40:18 [dom]
+        ✓ [article=True topic=True date=True] Tham quan FPT School Vinh – Cùng con khám phá môi trường học — 2026-12-02T14:50:32 [dom]
+        ✓ [article=True topic=True date=True] BẢNG THÀNH TÍCH RỰC RỠ CỦA HỌC SINH FPT SCHOOL LONG VĂN: KHẲ — 2026-12-02T14:59:57 [dom]
+        ✓ [article=True topic=True date=True] CHUNG KẾT LIGHT UP 2026 HẠNG MỤC HÁT TIẾNG ANH FPT SCHOOL HẬ — 2026-12-02T15:16:44 [dom]
+        ✓ [article=True topic=True date=True] Light Up Season 2 tại FPT Quy Nhơn: Tài năng tỏa sáng — 2026-12-02T15:19:06 [dom]
+        ✓ [article=True topic=True date=True] Fschooolers khởi 7 khám phá văn hóa miền Trung cùng The Heri — 2026-12-03T08:06:08 [dom]
+        ✓ [article=True topic=True date=True] FPT Schools vinh danh những tác phẩm báo tường xuất sắc tron — 2026-12-03T09:52:30 [dom]
+        ✓ [article=True topic=True date=True] THẦY LƯƠNG VŨ NAM - THPT FPT TÂY HÀ NỘI: GIEO MẦM TỰ TIN TỪ  — 2026-12-03T10:14:21 [dom]
+        ✓ [article=True topic=True date=True] FSCHOOLER FPT SCHOOL BẮC GIANG XUẤT SẮC GIÀNH GIẢI NHẤT LỰA  — 2026-12-03T10:31:11 [dom]
+        ✓ [article=True topic=True date=True] T-LEAGUE 2026–2027: DẤU ẤN THANH XUÂN TRÊN SÂN ĐẤU — 2026-12-03T10:39:33 [dom]
+        ✓ [article=True topic=True date=True] THẦY NGUYỄN ANH QUÂN – THPT FPT TÂY HÀ NỘI: GIỮ NÊN NÉP BẰNG — 2026-12-03T11:04:29 [dom]
+        ✓ [article=True topic=True date=True] LIGHT UP Season 2: Công bố kết quả Chung kết bằng Ngôn ngữ — 2026-12-03T11:13:44 [dom]
+        ✓ [article=True topic=True date=True] HỌC SINH FPT SCHOOL BẮC GIANG KHẲNG ĐỊNH BẢN LĨNH TẠI VEX IQ — 2026-12-03T11:14:06 [dom]
+        ✓ [article=True topic=True date=True] LIGHT UP Season 2: Công bố kết quả Chung kết Bảng Hát — 2026-12-03T11:53:50 [dom]
+
+[3.5/4] Fetching images for 18 kept articles (up to 2 each)...
+        Images fetched: 34 across 18/18 articles.
+
+[4/4] Summarizing 18 surviving articles...
+  [1/18] TỪ Ý TƯỞNG ĐẾN KẾ HOẠCH KINH DOANH: FSCHOOLERS THỬ SỨC VỚI TƯ DUY KHỞI
+      ✓ FSchoolers Thử Sức Với Tư Duy Khởi Nghiệp (25945 tokens)
+  [2/18] Thực đơn tuần 1 & tuần 2 tháng 12 tại FPT School Vinh: Đảm bảo dinh dư
+      ✓ Thực đơn dinh dưỡng cho học sinh FPT School Vinh tháng 12 (25952 tokens)
+  [3/18] Chung kết STEMPETITION 2026 2027 tại FPT Quy Nhơn
+      ✓ Chung kết STEMPETITION 2026-2027 tại FPT Quy Nhơn (25921 tokens)
+  [4/18] Học sinh FSchool Tây Hà Nội trải nghiệm thực đơn bán trú tháng 12
+      ✓ Học sinh FSchool Tây Hà Nội trải nghiệm thực đơn tháng 12 (25924 tokens)
+  [5/18] CHÚC MỪNG GIÁO VIÊN TRƯỜNG THPT FPT ĐẠT GIẢI NHÌ TẠI HỘI THI GIÁO VIÊN
+      ✓ Giáo viên THPT FPT đạt giải nhì hội thi giáo viên dạy giỏi (25980 tokens)
+  [6/18] Tham quan FPT School Vinh – Cùng con khám phá môi trường học tập trước
+      ✓ Khám Phá Môi Trường Học Tập Tại FPT School Vinh (25953 tokens)
+  [7/18] BẢNG THÀNH TÍCH RỰC RỠ CỦA HỌC SINH FPT SCHOOL LONG VĂN: KHẲNG ĐỊNH NĂ
+      ✓ Học sinh FPT School Long Văn đạt thành tích nổi bật (25953 tokens)
+  [8/18] CHUNG KẾT LIGHT UP 2026 HẠNG MỤC HÁT TIẾNG ANH FPT SCHOOL HẬU GIANG - 
+      ✓ Chung kết Light Up 2026: Hát tiếng Anh tại FPT School Hậu Gi (25993 tokens)
+  [9/18] Light Up Season 2 tại FPT Quy Nhơn: Tài năng tỏa sáng
+      ✓ Chung kết Light Up Season 2 tại FPT Quy Nhơn (25919 tokens)
+  [10/18] Fschooolers khởi 7 khám phá văn hóa miền Trung cùng The Heritage Show
+      ✓ Fschooolers khởi 7 khám phá văn hóa miền Trung (25926 tokens)
+  [11/18] FPT Schools vinh danh những tác phẩm báo tường xuất sắc trong cuộc thi
+      ✓ FPT Schools vinh danh tác phẩm xuất sắc cuộc thi Teachers fo (25948 tokens)
+  [12/18] THẦY LƯƠNG VŨ NAM - THPT FPT TÂY HÀ NỘI: GIEO MẦM TỰ TIN TỪ SỰ LẮNG NG
+      ✓ Thầy Lương Vũ Nam: Gieo Mầm Tự Tin Tại FPT Tây Hà Nội (25967 tokens)
+  [13/18] FSCHOOLER FPT SCHOOL BẮC GIANG XUẤT SẮC GIÀNH GIẢI NHẤT LỰA LÀ VANG SẮ
+      ✓ Nguyễn Trần Văn Khánh giành giải nhất Lựa Là Vàng Sắc 2026 (25957 tokens)
+  [14/18] T-LEAGUE 2026–2027: DẤU ẤN THANH XUÂN TRÊN SÂN ĐẤU
+      ✓ T-LEAGUE 2026–2027: Sự kiện thể thao tại FPT (25956 tokens)
+  [15/18] THẦY NGUYỄN ANH QUÂN – THPT FPT TÂY HÀ NỘI: GIỮ NÊN NÉP BẰNG SỰ THẤU H
+      ✓ Thầy Nguyễn Anh Quân và triết lý giáo dục tại FPT Tây Hà Nội (25966 tokens)
+  [16/18] LIGHT UP Season 2: Công bố kết quả Chung kết bằng Ngôn ngữ
+      ✓ Kết quả Chung kết LIGHT UP Season 2 được công bố (25928 tokens)
+  [17/18] HỌC SINH FPT SCHOOL BẮC GIANG KHẲNG ĐỊNH BẢN LĨNH TẠI VEX IQ 2026
+      ✓ Học sinh FPT School Bắc Giang xuất sắc tại VEX IQ 2026 (25944 tokens)
+  [18/18] LIGHT UP Season 2: Công bố kết quả Chung kết Bảng Hát
+      ✓ Kết quả Chung kết Bảng Hát LIGHT UP Season 2 (25924 tokens)
+
+[Export] Saved to: tmp/outputs/summaries/2026-12-03/141116_articles
+  [Report] Classification report → tmp/outputs/reports/2026-12-03/fschool_news_classification.json
+  [Report] Unresolved-date report → tmp/outputs/reports/2026-12-03/fschool_news_unresolved_dates.json
+
+================================================================================
+LISTING PIPELINE COMPLETE — slug=fschool_news
+  Articles kept:      18/21
+  Classify tokens:    545084
+  Summarize tokens:   467056
+  Wall-clock seconds: 193.0
+================================================================================
+
+
+========================================================================
+OpenAI CUA cost summary — model=gpt-4o-mini
+  calls            : 0
+  input tokens     : 0 (cached 0)
+  output tokens    : 0
+  total cost (USD) : $0.0000  / cap $2.00
+========================================================================
+================================================================================
+Took 345.6004 seconds
+================================================================================

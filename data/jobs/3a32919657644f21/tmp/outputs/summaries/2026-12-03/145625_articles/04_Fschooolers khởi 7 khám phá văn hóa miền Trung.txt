@@ -1,0 +1,8 @@
+Title: Fschooolers khởi 7 khám phá văn hóa miền Trung
+URL: https://fschool.fpt.edu.vn/the-heritage-show-fschoolers-khoi-7-da-nang-fsc12dn/
+
+Học sinh khối 7 Trường Tiểu học và THCS FPT Đà Nẵng tham gia chương trình The Heritage Show, khám phá văn hóa miền Trung. Sự kiện diễn ra tại Nhà văn hóa phường An Hải, Đà Nẵng, mang đến trải nghiệm phong phú về văn hóa và nghệ thuật truyền thống, giúp học sinh hiểu biết sâu sắc hơn về di sản văn hóa Việt Nam.
+
+Images:
+- tmp/outputs/images/fschool_news_04/img_01.webp
+- tmp/outputs/images/fschool_news_04/img_02.webp

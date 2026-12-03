@@ -1,0 +1,8 @@
+Title: T-LEAGUE 2026–2027: Sự kiện thể thao tại FPT
+URL: https://fschool.fpt.edu.vn/tahano-league-dau-an-thanh-xuan-tren-san-dau/
+
+T-League 2026–2027 diễn ra từ 05/10 đến 06/11 tại THPT FPT Tây Hà Nội, thu hút 635 lượt vận động viên tham gia. Sự kiện nhằm khuyến khích tinh thần thể thao và tạo môi trường giao lưu giữa học sinh. Các môn thi đấu đa dạng như bóng đá, bóng rổ, và Pickleball đã được tổ chức, góp phần nâng cao sức khỏe và tinh thần đồng đội.
+
+Images:
+- tmp/outputs/images/fschool_news_05/img_01.webp
+- tmp/outputs/images/fschool_news_05/img_02.webp

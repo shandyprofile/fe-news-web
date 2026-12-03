@@ -1,0 +1,126 @@
+================================================================================
+Listing Pipeline (topic-filtered, screenshot-based)
+================================================================================
+
+Config: /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/3a32919657644f21/config/pipeline_config.json
+  LLM model:           gpt-4o-mini
+  Viewport:            1280x800
+  Headless:            True
+  Topic filter:        disabled (all news)
+  Window:              sliding 24h: 2026-12-02 14:54 → 2026-12-03 14:54 VN
+  Max tabs parallel:   3
+  Max listing pages:   10
+  Wait per page (sec): 4.0
+  Cache enabled:       False
+  Hard budget cap:     $2.0000
+
+
+================================================================================
+BATCH MODE — 1 sources (1 web, 0 RSS)
+Topic filter: disabled (all news)
+Window:       sliding 24h: 2026-12-02 14:54 → 2026-12-03 14:54 VN
+================================================================================
+
+
+[Web 1/1] slug=fschool_news
+
+================================================================================
+LISTING PIPELINE — slug=fschool_news
+================================================================================
+  URL:    https://fschool.fpt.edu.vn/news/
+  Topic filter: disabled (all news)
+  Window: sliding 24h: 2026-12-02 14:54 → 2026-12-03 14:54 VN
+  Model:  gpt-4o-mini
+
+[1/4] Auto-detecting sitemaps for https://fschool.fpt.edu.vn/news/...
+[Sitemap] https://fschool.fpt.edu.vn/sitemap_index.xml responded but is not XML sitemap (skipped)
+[Sitemap] autodetect for https://fschool.fpt.edu.vn: ['https://fschool.fpt.edu.vn/sitemap.xml', 'https://fschool.fpt.edu.vn/wp-sitemap.xml', 'https://fschool.fpt.edu.vn/post-sitemap.xml', 'https://fschool.fpt.edu.vn/news-sitemap.xml']
+[1/4] Walking 4 sitemap(s) for window sliding 24h: 2026-12-02 14:54 → 2026-12-03 14:54 VN...
+[Sitemap] skip landing/hub child: https://fschool.fpt.edu.vn/page-sitemap.xml
+[Sitemap] index https://fschool.fpt.edu.vn/sitemap.xml: enqueued 6 child sitemaps, skipped 1 landing/hub
+[Sitemap] https://fschool.fpt.edu.vn/sitemap-misc.xml: urls=1 kept=0 out_of_window=0 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap.xml: urls=1000 kept=0 out_of_window=958 undated=31
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap2.xml: urls=1000 kept=0 out_of_window=982 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap3.xml: urls=1000 kept=0 out_of_window=994 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap4.xml: urls=1000 kept=0 out_of_window=942 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap5.xml: urls=636 kept=15 out_of_window=611 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/wp-sitemap.xml: urls=0 kept=0 out_of_window=0 undated=0
+[Sitemap] https://fschool.fpt.edu.vn/post-sitemap.xml: urls=1000 kept=0 out_of_window=958 undated=31
+[Sitemap] https://fschool.fpt.edu.vn/news-sitemap.xml: urls=0 kept=0 out_of_window=0 undated=0
+      Sitemap: total_urls=5637 in_window=15 out_of_window=5445 undated=31 errors=0
+
+[2/4] Screenshotting all 15 articles (3 tabs in parallel)...
+      Captured 15/15 screenshots successfully.
+
+[3/4] Classifying screenshots (topic=disabled (all news), window=sliding 24h: 2026-12-02 14:54 → 2026-12-03 14:54 VN)...
+      Kept 13/15 articles (window only match). Classification tokens: 389340
+        ✗ [article=True topic=True date=False] Fschooers giành 5 giải tại vòng loại VEX IQ miền Trung — Ngày đăng được tìm thấy ở đầu trang.
+        ✗ [article=True topic=True date=False] Fschooers giành 3 giải tại chung kết Sáng tạo cùng AI 2026 — Ngày đăng được tìm thấy ở đầu bài viết.
+        ✓ [article=True topic=True date=True] BẢNG THÀNH TÍCH RỰC RỠ CỦA HỌC SINH FPT SCHOOL LONG VĂN: KHẲ — 2026-12-02T14:59:57 [dom]
+        ✓ [article=True topic=True date=True] CHUNG KẾT LIGHT UP 2026 HẠNG MỤC HÁT TIẾNG ANH FPT SCHOOL HẬ — 2026-12-02T15:16:44 [dom]
+        ✓ [article=True topic=True date=True] Light Up Season 2 tại FPT Quy Nhơn: Tài năng tỏa sáng — 2026-12-02T15:19:06 [dom]
+        ✓ [article=True topic=True date=True] Fschooolers khởi 7 khám phá văn hóa miền Trung cùng The Heri — 2026-12-03T08:06:08 [dom]
+        ✓ [article=True topic=True date=True] FPT Schools vinh danh những tác phẩm báo tường xuất sắc tron — 2026-12-03T09:52:30 [dom]
+        ✓ [article=True topic=True date=True] THẦY LƯƠNG VŨ NAM - THPT FPT TÂY HÀ NỘI: GIEO MẦM TỰ TIN TỪ  — 2026-12-03T10:14:21 [dom]
+        ✓ [article=True topic=True date=True] FSCHOOLER FPT SCHOOL BẮC GIANG XUẤT SẮC GIÀNH GIẢI NHẤT LỰA  — 2026-12-03T10:31:11 [dom]
+        ✓ [article=True topic=True date=True] T-LEAGUE 2026–2027: DẤU ẤN THANH XUÂN TRÊN SÂN ĐẤU — 2026-12-03T10:39:33 [dom]
+        ✓ [article=True topic=True date=True] THẦY NGUYỄN ANH QUÂN – THPT FPT TÂY HÀ NỘI: GIỮ NÊN NÉP BẰNG — 2026-12-03T11:04:29 [dom]
+        ✓ [article=True topic=True date=True] LIGHT UP Season 2: Công bố kết quả Chung kết bằng Ngôn ngữ — 2026-12-03T11:13:44 [dom]
+        ✓ [article=True topic=True date=True] HỌC SINH FPT SCHOOL BẮC GIANG KHẲNG ĐỊNH BẢN LĨNH TẠI VEX IQ — 2026-12-03T11:14:06 [dom]
+        ✓ [article=True topic=True date=True] LIGHT UP Season 2: Công bố kết quả Chung kết Bảng Hát — 2026-12-03T11:53:50 [dom]
+        ✓ [article=True topic=True date=True] “MÁ HOÀI” – ĐIỂM TỰA DỊU DÀNG TRONG THANH XUÂN CỦA FSCHOOLER — 2026-12-03T14:48:33 [dom]
+
+[3.5/4] Fetching images for 13 kept articles (up to 2 each)...
+        Images fetched: 23 across 13/13 articles.
+
+[4/4] Summarizing 13 surviving articles...
+  [1/13] BẢNG THÀNH TÍCH RỰC RỠ CỦA HỌC SINH FPT SCHOOL LONG VĂN: KHẲNG ĐỊNH NĂ
+      ✓ Học sinh FPT School Long Văn đạt thành tích xuất sắc (25953 tokens)
+  [2/13] CHUNG KẾT LIGHT UP 2026 HẠNG MỤC HÁT TIẾNG ANH FPT SCHOOL HẬU GIANG - 
+      ✓ Chung kết Light Up 2026: Hát tiếng Anh tại FPT Hậu Giang (25986 tokens)
+  [3/13] Light Up Season 2 tại FPT Quy Nhơn: Tài năng tỏa sáng
+      ✓ Chung kết Light Up Season 2 tại FPT Quy Nhơn (25926 tokens)
+  [4/13] Fschooolers khởi 7 khám phá văn hóa miền Trung cùng The Heritage Show
+      ✓ Fschooolers khởi 7 khám phá văn hóa miền Trung (25927 tokens)
+  [5/13] FPT Schools vinh danh những tác phẩm báo tường xuất sắc trong cuộc thi
+      ✓ FPT Schools vinh danh tác phẩm xuất sắc cuộc thi Teachers fo (25946 tokens)
+  [6/13] THẦY LƯƠNG VŨ NAM - THPT FPT TÂY HÀ NỘI: GIEO MẦM TỰ TIN TỪ SỰ LẮNG NG
+      ✓ Thầy Lương Vũ Nam: Gieo Mầm Tự Tin Tại THPT FPT Tây Hà Nội (25972 tokens)
+  [7/13] FSCHOOLER FPT SCHOOL BẮC GIANG XUẤT SẮC GIÀNH GIẢI NHẤT LỰA LÀ VANG SẮ
+      ✓ Nguyễn Trần Văn Khánh giành giải Nhất Lựa Là Vàng Sắc 2026 (25969 tokens)
+  [8/13] T-LEAGUE 2026–2027: DẤU ẤN THANH XUÂN TRÊN SÂN ĐẤU
+      ✓ T-LEAGUE 2026–2027: Sự kiện thể thao tại FPT (25954 tokens)
+  [9/13] THẦY NGUYỄN ANH QUÂN – THPT FPT TÂY HÀ NỘI: GIỮ NÊN NÉP BẰNG SỰ THẤU H
+      ✓ Thầy Nguyễn Anh Quân và triết lý giáo dục tại FPT Tây Hà Nội (25955 tokens)
+  [10/13] LIGHT UP Season 2: Công bố kết quả Chung kết bằng Ngôn ngữ
+      ✓ Kết quả Chung kết LIGHT UP Season 2 được công bố (25924 tokens)
+  [11/13] HỌC SINH FPT SCHOOL BẮC GIANG KHẲNG ĐỊNH BẢN LĨNH TẠI VEX IQ 2026
+      ✓ Học sinh FPT School Bắc Giang đạt thành tích tại VEX IQ 2026 (25955 tokens)
+  [12/13] LIGHT UP Season 2: Công bố kết quả Chung kết Bảng Hát
+      ✓ Kết quả Chung kết Bảng Hát LIGHT UP Season 2 (25922 tokens)
+  [13/13] “MÁ HOÀI” – ĐIỂM TỰA DỊU DÀNG TRONG THANH XUÂN CỦA FSCHOOLERS THPT FPT
+      ✓ MÁ HOÀI: Điểm tựa cho học sinh Fschool Tây Hà Nội (25965 tokens)
+
+[Export] Saved to: tmp/outputs/summaries/2026-12-03/145625_articles
+  [Report] Classification report → tmp/outputs/reports/2026-12-03/fschool_news_classification.json
+  [Report] Unresolved-date report → tmp/outputs/reports/2026-12-03/fschool_news_unresolved_dates.json
+
+================================================================================
+LISTING PIPELINE COMPLETE — slug=fschool_news
+  Articles kept:      13/15
+  Classify tokens:    389340
+  Summarize tokens:   337354
+  Wall-clock seconds: 130.4
+================================================================================
+
+
+========================================================================
+OpenAI CUA cost summary — model=gpt-4o-mini
+  calls            : 0
+  input tokens     : 0 (cached 0)
+  output tokens    : 0
+  total cost (USD) : $0.0000  / cap $2.00
+========================================================================
+================================================================================
+Took 131.3305 seconds
+================================================================================

@@ -1,0 +1,8 @@
+Title: Khám Phá Môi Trường Học Tập Tại FPT School Vinh
+URL: https://fschool.fpt.edu.vn/tham-quan-fpt-school-vinh-cung-con-kham-pha-moi-truong-hoc-tap-truoc-them-nam-hoc-2027-2028/
+
+Bài viết giới thiệu về sự kiện tham quan FPT School Vinh, nơi phụ huynh và học sinh có cơ hội khám phá môi trường học tập trước năm học 2027-2028. Sự kiện nhằm giúp phụ huynh hiểu rõ hơn về chương trình đào tạo và phương pháp giảng dạy tại trường, tạo điều kiện cho học sinh phát triển toàn diện.
+
+Images:
+- tmp/outputs/images/fschool_news_06/img_01.webp
+- tmp/outputs/images/fschool_news_06/img_02.webp

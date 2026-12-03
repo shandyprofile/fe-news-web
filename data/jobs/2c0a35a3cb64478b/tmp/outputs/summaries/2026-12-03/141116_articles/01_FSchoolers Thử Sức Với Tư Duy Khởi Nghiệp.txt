@@ -1,0 +1,8 @@
+Title: FSchoolers Thử Sức Với Tư Duy Khởi Nghiệp
+URL: https://fschool.fpt.edu.vn/fschool-hoa-lac-song-ngu-kinh-te-va-phap-luat/
+
+Trong tiết học song ngữ môn Kinh tế và Pháp luật, học sinh lớp 12B2 tại FSchool Hòa Lạc đã trải nghiệm quy trình 5 bước lập kế hoạch kinh doanh. Các em thực hành xây dựng ý tưởng và trình bày qua chủ đề 'Making a Business Plan'.
+
+Images:
+- tmp/outputs/images/fschool_news_01/img_01.webp
+- tmp/outputs/images/fschool_news_01/img_02.webp

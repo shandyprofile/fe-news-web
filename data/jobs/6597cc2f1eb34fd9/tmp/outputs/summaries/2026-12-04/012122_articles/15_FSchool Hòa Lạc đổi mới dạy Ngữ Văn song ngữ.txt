@@ -1,0 +1,8 @@
+Title: FSchool Hòa Lạc đổi mới dạy Ngữ Văn song ngữ
+URL: https://fschool.fpt.edu.vn/fschool-hoa-lac-doi-moi-mon-ngu-van-song-ngu/
+
+FSchool Hòa Lạc đã áp dụng phương pháp giảng dạy Ngữ Văn song ngữ, kết hợp tiếng Việt và tiếng Anh. Phương pháp này giúp học sinh tiếp cận kiến thức một cách trực quan và sinh động hơn, tạo điều kiện cho việc học tập hiệu quả và sáng tạo.
+
+Images:
+- data/jobs/6597cc2f1eb34fd9/tmp/outputs/images/fschool_news_15/img_01.webp
+- data/jobs/6597cc2f1eb34fd9/tmp/outputs/images/fschool_news_15/img_02.webp

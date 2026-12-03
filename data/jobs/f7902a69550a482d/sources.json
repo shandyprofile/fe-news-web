@@ -1,0 +1,32 @@
+{
+  "sources": [
+    {
+      "name": "FPT Education on Facebook",
+      "type": "rss",
+      "url": "https://fetchrss.com/feed/1vxgxf0sKGlW1w4Fq16c13ec.rss",
+      "is_listing": false,
+      "slug": null
+    },
+    {
+      "name": "Khối Giáo Dục FPT",
+      "type": "rss",
+      "url": "https://fetchrss.com/feed/1vxgxf0sKGlW1w4FpoFssEpG.rss",
+      "is_listing": false,
+      "slug": null
+    },
+    {
+      "name": "Swinburne Vietnam",
+      "type": "rss",
+      "url": "https://fetchrss.com/feed/1vxgxf0sKGlW1w4FpZFMxFaU.rss",
+      "is_listing": false,
+      "slug": null
+    },
+    {
+      "name": "FPT Schools - Hệ thống Trường Phổ thông FPT",
+      "type": "rss",
+      "url": "https://fetchrss.com/feed/1vxgxf0sKGlW1w4Foo6yB6IU.rss",
+      "is_listing": false,
+      "slug": null
+    }
+  ]
+}

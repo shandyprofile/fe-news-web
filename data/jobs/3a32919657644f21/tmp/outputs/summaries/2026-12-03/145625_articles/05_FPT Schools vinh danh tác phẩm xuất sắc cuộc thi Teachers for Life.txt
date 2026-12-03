@@ -1,0 +1,8 @@
+Title: FPT Schools vinh danh tác phẩm xuất sắc cuộc thi Teachers for Life
+URL: https://fschool.fpt.edu.vn/fpt-schools-vinh-danh-nhung-tac-pham-bao-tuong-xuat-sac-trong-cuoc-thi-teachers-for-life/
+
+Cuộc thi báo tường Teachers for Life do Trường Phổ thông FPT School tổ chức đã ghi nhận nhiều tác phẩm xuất sắc từ học sinh. Với chủ đề 'Từ Lớp Một Đến Love You', các tác phẩm thể hiện tình cảm và lòng tri ân thầy cô. Sự kiện không chỉ tôn vinh sáng tạo mà còn kết nối cộng đồng học sinh, tạo ra không gian giao lưu và học hỏi.
+
+Images:
+- tmp/outputs/images/fschool_news_05/img_01.webp
+- tmp/outputs/images/fschool_news_05/img_02.webp

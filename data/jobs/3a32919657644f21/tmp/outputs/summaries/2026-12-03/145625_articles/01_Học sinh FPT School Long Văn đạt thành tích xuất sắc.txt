@@ -1,0 +1,8 @@
+Title: Học sinh FPT School Long Văn đạt thành tích xuất sắc
+URL: https://fschool.fpt.edu.vn/thanh-tich-hoc-sinh-fpt-school-long-van-2026/
+
+Học sinh FPT School Long Văn đã khẳng định năng lực qua nhiều thành tích nổi bật trong năm 2026, đặc biệt là tại kỳ thi Olympic Toán học Hoa Kỳ - AMO 2026. Các em không chỉ phát triển tư duy mà còn tự tin hội nhập quốc tế, thể hiện sự nỗ lực và quyết tâm trong học tập.
+
+Images:
+- tmp/outputs/images/fschool_news_01/img_01.webp
+- tmp/outputs/images/fschool_news_01/img_02.webp

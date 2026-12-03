@@ -1,0 +1,8 @@
+Title: Học sinh FSchool Tây Hà Nội trải nghiệm thực đơn tháng 12
+URL: https://fschool.fpt.edu.vn/hoc-sinh-fschool-tay-ha-noi-trai-nghiem-thuc-don-ban-tru-thang-12/
+
+Học sinh FSchool Tây Hà Nội đã tham gia trải nghiệm thực đơn bán trú tháng 12, với nhiều món ăn phong phú như Hamburger và Salad. Hoạt động này nhằm tạo cơ hội cho học sinh khám phá ẩm thực và góp phần nâng cao chất lượng bữa ăn tại trường. Sự kiện thu hút sự tham gia của nhiều học sinh và giáo viên.
+
+Images:
+- tmp/outputs/images/fschool_news_04/img_01.webp
+- tmp/outputs/images/fschool_news_04/img_02.webp
