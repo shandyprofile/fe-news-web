@@ -20,14 +20,16 @@ RUN groupadd --system appuser \
 
 COPY pyproject.toml uv.lock ./
 COPY app ./app
-RUN uv sync --locked --no-dev
+COPY config ./config
+RUN uv sync --locked --no-dev \
+    && /opt/venv/bin/playwright install chromium --with-deps || true
 
 COPY alembic.ini ./
 COPY alembic ./alembic
 
 USER appuser
-EXPOSE 8001
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+EXPOSE 3000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "3000"]
 
 FROM base AS test
 USER root

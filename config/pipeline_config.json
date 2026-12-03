@@ -1,0 +1,71 @@
+{
+  "llm": {
+    "provider": "openai",
+    "model": "gpt-4o-mini",
+    "available_providers": {
+      "openai": { "models": ["gpt-4o", "gpt-4o-mini"] }
+    }
+  },
+  "actor": {
+    "openai_cua": {
+      "model": "gpt-5.4-mini",
+      "max_image_dim": 1280,
+      "jpeg_quality": 70,
+      "max_output_tokens": 80,
+      "_note": "URL-first matcher in main.py covers ~95% of clicks for free; this fires only as fallback."
+    }
+  },
+  "mode": "multi_article",
+  "url": "https://caodang.fpt.edu.vn/category/tin-sinh-vien",
+  "isNewsListing": true,
+  "news_discovery": {
+    "task_file": "./config/news_discovery_task.txt",
+    "listing_task_file": "./config/article_capture_task.txt",
+    "auto_scroll": {
+      "scroll_amount": 500,
+      "max_iterations": 20,
+      "wait_time": 1.5,
+      "extract_article_urls": true,
+      "url_selector": "a[href*='tin-tuc']",
+      "deduplicate_screenshots": true,
+      "similarity_threshold": 0.90
+    }
+  },
+  "article_capture": {
+    "scroll_amount": 500,
+    "max_scrolls": 10,
+    "wait_time": 1.5,
+    "deduplicate_screenshots": true,
+    "similarity_threshold": 0.90
+  },
+  "image_extraction": {
+    "enabled": true,
+    "max_articles_to_process": 3,
+    "images_per_article": 2,
+    "min_image_width": 200,
+    "min_image_height": 200,
+    "download_images": true,
+    "output_dir": "./tmp/outputs/images",
+    "timeout_per_article": 15000,
+    "image_selectors": [
+      "article img[class*=\"wp-image-\"]",
+      ".entry-content img",
+      "article img"
+    ],
+    "exclude_patterns": ["emoji", "icon", "logo", "avatar", "wp-smiley"],
+    "lazy_load_trigger": {
+      "enabled": true,
+      "scroll_to_trigger": true,
+      "wait_after_scroll": 2.0
+    }
+  },
+  "summarization": {
+    "prompt_file": "./config/summarization_prompt.txt",
+    "max_screenshots": 3
+  },
+  "output": {
+    "save_screenshots_to_disk": true,
+    "screenshot_dir": "./tmp/outputs/screenshots",
+    "summary_dir": "./tmp/outputs/summaries"
+  }
+}

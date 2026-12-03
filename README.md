@@ -20,7 +20,8 @@ Key environment variables:
 - `DATABASE_URL`: SQLite connection URL (default: `sqlite:///./data/crawler.db`).
 - `DATABASE_CREATE_IF_MISSING`: Set `false` when attaching an existing database.
 - `OPENAI_API_KEY`: Required for AI classification and crawl pipeline execution.
-- `LEGACY_AI_DIR`: Path to the legacy `computer_use_ootb` pipeline directory (default: `../legacy/computer_use_ootb`).
+- `CRAWL_CONFIG_DIR`: Path to the internal pipeline configuration and prompt directory (default: `./config`).
+- `CRAWL_JOBS_DIR`: Isolated per-job working directory for crawl outputs (default: `./data/jobs`).
 
 ## Running Locally
 
@@ -33,7 +34,7 @@ alembic upgrade head
 Start the development server:
 
 ```bash
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --env-file .env
+uvicorn app.main:app --reload --host 127.0.0.1 --port 3000 --env-file .env
 ```
 
 ## Running with Docker Compose

@@ -1,6 +1,6 @@
-"""Infrastructure adapters for AI classification and crawl pipeline execution."""
+"""Infrastructure adapters for AI classification and internal crawl pipeline execution."""
 
-from .legacy_pipeline_adapter import LegacyCrawlPipelineAdapter
+from .crawl_pipeline import InternalCrawlPipeline
 from .openai_client import OpenAIChatClient
 
-__all__ = ["LegacyCrawlPipelineAdapter", "OpenAIChatClient"]
+__all__ = ["InternalCrawlPipeline", "OpenAIChatClient"]

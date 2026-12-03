@@ -16,8 +16,7 @@ services:
       UPLOAD_DIR: /app/uploads
       CRAWL_JOBS_DIR: /app/data/jobs
       SEEN_CACHE_PATH: /app/data/cache/seen_links.db
-      LEGACY_AI_DIR: ${LEGACY_AI_DIR:-/legacy/computer_use_ootb}
-      LEGACY_AI_PYTHON: ${LEGACY_AI_PYTHON:-}
+      CRAWL_CONFIG_DIR: /app/config
       CRAWL_JOB_TIMEOUT_SECONDS: ${CRAWL_JOB_TIMEOUT_SECONDS:-600.0}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
@@ -29,17 +28,16 @@ services:
       AUTH_TOKEN_AUDIENCE: ${AUTH_TOKEN_AUDIENCE:-fe-news-web-clients}
       AUTH_TOKEN_LIFETIME_SECONDS: ${AUTH_TOKEN_LIFETIME_SECONDS:-28800}
     ports:
-      - "127.0.0.1:${APP_PORT:-8001}:8001"
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
     volumes:
       - ./data:/app/data
       - ./uploads:/app/uploads
-      - ../legacy/computer_use_ootb:/legacy/computer_use_ootb:ro
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/v1/health', timeout=3).read()"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/v1/health', timeout=3).read()"
       interval: 30s
       timeout: 5s
       retries: 3

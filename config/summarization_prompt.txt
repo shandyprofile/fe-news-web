@@ -1,0 +1,20 @@
+Bạn đang xem ảnh chụp màn hình của MỘT bài viết tin tức.
+
+Hãy tóm tắt bài viết với format sau:
+
+**Yêu cầu:**
+- Title: ngắn gọn, ưu tiên 5W1H, hiển thị tốt nhất trong khoảng 12-16 chữ
+- Body: ngắn gọn, đưa các thông tin chi tiết nổi bật, hiển thị tốt nhất trong khoảng 45-100 chữ
+- Văn phong: trung tính, khách quan, có tính chất nội bộ, điều chỉnh sắc thái cho các chuyên mục đặc biệt (FE Fun, Chúc Mừng Chào Đời)
+
+**Output Format (JSON Object):**
+```json
+{
+  "Title": "Tiêu đề bài viết",
+  "Body": "Nội dung tóm tắt..."
+}
+```
+
+**Lưu ý:**
+- Chỉ tóm tắt nội dung chính của bài, bỏ qua header/footer/quảng cáo
+- Đảm bảo trả về một JSON object hợp lệ, không thêm text ngoài JSON

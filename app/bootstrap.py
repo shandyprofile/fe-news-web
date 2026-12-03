@@ -21,7 +21,7 @@ from app.application.sources.manage_sources import ManageSources
 from app.application.taxonomy.manage_categories import ManageCategories
 from app.application.unit_of_work import UnitOfWork
 from app.config import Settings
-from app.infrastructure.ai.legacy_pipeline_adapter import LegacyCrawlPipelineAdapter
+from app.infrastructure.ai.crawl_pipeline import InternalCrawlPipeline
 from app.infrastructure.ai.openai_client import OpenAIChatClient
 from app.infrastructure.jobs.worker import CrawlJobWorker
 from app.infrastructure.persistence.database import (
@@ -125,14 +125,13 @@ def configure_crawl_jobs(
     enable_scheduler: bool | None = None,
 ) -> tuple[ManageCrawlJobs, CrawlJobWorker]:
     """Wire crawl job use cases and the single in-process background worker."""
-    resolved_pipeline = pipeline or LegacyCrawlPipelineAdapter(
-        legacy_ai_dir=settings.legacy_ai_dir,
+    resolved_pipeline = pipeline or InternalCrawlPipeline(
+        config_dir=settings.crawl_config_dir,
         jobs_dir=settings.jobs_dir,
         seen_cache_path=settings.seen_cache_path,
         upload_dir=settings.upload_dir,
-        timeout_seconds=settings.crawl_job_timeout_seconds,
-        python_executable=settings.legacy_ai_python,
         openai_api_key=settings.openai_api_key,
+        llm_model=settings.llm_model,
     )
     manage_crawl_jobs = ManageCrawlJobs(unit_of_work_factory)
     worker = CrawlJobWorker(

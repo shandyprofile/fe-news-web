@@ -21,7 +21,7 @@ from app.bootstrap import configure_database, configure_unit_of_work
 from app.business.jobs.entities import ClassificationStatus, CrawlJobStatus
 from app.business.news.url_normalization import normalize_source_url
 from app.config import Settings
-from app.infrastructure.ai.legacy_pipeline_adapter import _read_output_directory
+from app.infrastructure.ai.crawl_pipeline import _read_output_directory
 from app.infrastructure.persistence.database import build_engine, dispose_engine
 from app.infrastructure.security.argon2_password_hasher import Argon2idPasswordHasher
 from app.main import create_app

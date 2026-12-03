@@ -3,7 +3,6 @@ from __future__ import annotations
 import io
 import json
 from pathlib import Path
-import sys
 from unittest.mock import patch
 from urllib import error as urllib_error
 
@@ -16,12 +15,14 @@ from app.ai.contracts import (
     LLMTimeoutError,
 )
 from app.config import Settings
-from app.infrastructure.ai.legacy_pipeline_adapter import (
-    LegacyCrawlPipelineAdapter,
+from app.infrastructure.ai.crawl_pipeline import (
+    InternalCrawlPipeline,
     _parse_summary_text,
-    _read_output_directory,
 )
 from app.infrastructure.ai.openai_client import OpenAIChatClient
+from app.infrastructure.crawling.engine import compute_window, extract_json, run_crawl_engine
+
+APP_ROOT = Path(__file__).resolve().parents[1]
 
 
 class _FakeHTTPResponse:
@@ -159,73 +160,77 @@ def test_summary_parser_supports_legacy_and_header_formats(tmp_path: Path) -> No
     assert empty_parsed["images"] == []
 
 
-def test_adapter_python_resolution_config_and_controlled_subprocess(tmp_path: Path) -> None:
-    legacy_dir = tmp_path / "legacy_ai"
-    (legacy_dir / "config").mkdir(parents=True)
-    (legacy_dir / "config" / "pipeline_config.json").write_text(
-        json.dumps({"llm": {"provider": "openai", "model": "gpt-4o-mini"}}),
-        encoding="utf-8",
-    )
-    (legacy_dir / "config" / "classification_prompt.txt").write_text("prompt", encoding="utf-8")
-    (legacy_dir / "main.py").write_text(
-        "import os, sys\n"
-        "from pathlib import Path\n"
-        "assert Path('./config/pipeline_config.json').is_file()\n"
-        "assert Path('./config/classification_prompt.txt').is_file()\n"
-        "assert os.environ.get('OPENAI_API_KEY') == 'sk-controlled-test'\n"
-        "print('INITIALIZING SHARED COMPONENTS', flush=True)\n"
-        "out_dir = Path('./tmp/outputs/summaries/2026-12-03/120000_articles')\n"
-        "out_dir.mkdir(parents=True, exist_ok=True)\n"
-        "img_dir = Path('./tmp/outputs/images/2026-12-03')\n"
-        "img_dir.mkdir(parents=True, exist_ok=True)\n"
-        "(img_dir / 'pic.jpg').write_bytes(b'jpgdata')\n"
-        "(out_dir / '01_test.txt').write_text(\n"
-        "    'Title: Controlled Run\\nURL: https://fpt.edu.vn/news/1\\n\\n'\n"
-        "    'Full Vietnamese article body.\\n\\nImages:\\n- tmp/outputs/images/2026-12-03/pic.jpg\\n',\n"
-        "    encoding='utf-8',\n"
-        ")\n"
-        "print('PIPELINE COMPLETE', flush=True)\n",
-        encoding="utf-8",
-    )
+def test_internal_crawl_pipeline_rss_end_to_end_in_process(tmp_path: Path) -> None:
+    events: list[tuple[str, str | None, int | None]] = []
 
-    adapter = LegacyCrawlPipelineAdapter(
-        legacy_ai_dir=legacy_dir,
+    pipeline = InternalCrawlPipeline(
+        config_dir=APP_ROOT / "config",
         jobs_dir=tmp_path / "jobs",
         seen_cache_path=tmp_path / "cache" / "seen_links.db",
         upload_dir=tmp_path / "uploads",
-        python_executable=Path(sys.executable),
-        openai_api_key="sk-controlled-test",
+        openai_api_key="sk-internal-test",
+        llm_model="gpt-4o-mini",
+        engine_fn=run_crawl_engine,
     )
-    assert Path(adapter.resolve_python_executable()).resolve() == Path(sys.executable).resolve()
 
-    events: list[tuple[str, str | None, int | None]] = []
-    result = adapter.run_pipeline(
-        [{"type": "web", "slug": "fpt", "url": "https://fpt.edu.vn/news", "is_listing": True}],
-        job_id="ctrl-job",
-        progress_callback=lambda msg, step, pct: events.append((msg, step, pct)),
+    fake_rss_items = [
+        {
+            "title": "FPT Edu AI Day",
+            "url": "https://fpt.edu.vn/ai-day?utm_source=rss",
+            "description": "<p>FPT Education hosted AI Day in Hanoi.</p>",
+        }
+    ]
+    fake_oai_json = json.dumps(
+        {
+            "Title": "FPT Edu AI Day 2026",
+            "Body": "FPT Education hosted AI Day in Hanoi with student showcases.",
+        }
     )
+
+    with (
+        patch("app.infrastructure.crawling.engine.fetch_rss_feed", return_value=fake_rss_items),
+        patch(
+            "app.infrastructure.crawling.engine.run_oai_interleaved",
+            return_value=(fake_oai_json, 42),
+        ),
+    ):
+        result = pipeline.run_pipeline(
+            [{"type": "rss", "url": "https://fpt.edu.vn/rss"}],
+            job_id="internal-rss-1",
+            progress_callback=lambda msg, step, pct: events.append((msg, step, pct)),
+        )
+
     assert result["status"] == "success"
     assert result["num_files"] == 1
     article = result["data"]["fpt.edu.vn"][0]
-    assert article["title"] == "Controlled Run"
-    assert article["content"] == "Full Vietnamese article body."
-    assert article["thumbnail"] == "/images/ctrl-job/pic.jpg"
-    assert (tmp_path / "uploads" / "images" / "ctrl-job" / "pic.jpg").is_file()
+    assert article["title"] == "FPT Edu AI Day 2026"
+    assert "AI Day in Hanoi" in article["content"]
+    assert article["url"] == "https://fpt.edu.vn/ai-day"
     assert any(pct == 100 for _, _, pct in events)
 
-    no_key_adapter = LegacyCrawlPipelineAdapter(
-        legacy_ai_dir=legacy_dir,
+    no_key_pipeline = InternalCrawlPipeline(
+        config_dir=APP_ROOT / "config",
         jobs_dir=tmp_path / "jobs",
         seen_cache_path=tmp_path / "cache" / "seen_links.db",
         upload_dir=tmp_path / "uploads",
         openai_api_key="",
     )
     with pytest.raises(CrawlPipelineError) as exc_info:
-        no_key_adapter.run_pipeline([{"type": "rss", "url": "https://example.com/rss"}], job_id="no-key")
+        no_key_pipeline.run_pipeline([{"type": "rss", "url": "https://example.com/rss"}], job_id="no-key")
     assert exc_info.value.code == "OPENAI_KEY_MISSING"
 
 
-def test_settings_parses_ai_and_retry_env() -> None:
+def test_engine_helpers_and_internal_config_files() -> None:
+    start, end, desc = compute_window(12)
+    assert start < end
+    assert "sliding 12h" in desc
+    assert extract_json('```json\n{"Title":"A","Body":"B"}\n```') == '{"Title":"A","Body":"B"}'
+    assert (APP_ROOT / "config" / "pipeline_config.json").is_file()
+    assert (APP_ROOT / "config" / "classification_prompt.txt").is_file()
+    assert (APP_ROOT / "config" / "summarization_prompt.txt").is_file()
+
+
+def test_settings_and_no_legacy_runtime_references() -> None:
     cfg = Settings.from_environment(
         {
             "APP_ENV": "test",
@@ -233,10 +238,24 @@ def test_settings_parses_ai_and_retry_env() -> None:
             "LLM_MODEL": "gpt-4o-mini",
             "LLM_MAX_RETRIES": "4",
             "LLM_RETRY_BASE_SECONDS": "0.5",
-            "LEGACY_AI_PYTHON": "/opt/legacy-ai/bin/python",
+            "CRAWL_CONFIG_DIR": str(APP_ROOT / "config"),
         }
     )
     assert cfg.openai_api_key == "sk-env-check"
     assert cfg.llm_max_retries == 4
     assert cfg.llm_retry_base_seconds == 0.5
-    assert cfg.legacy_ai_python == Path("/opt/legacy-ai/bin/python")
+    assert cfg.crawl_config_dir == APP_ROOT / "config"
+    assert not hasattr(cfg, "legacy_ai_dir")
+    assert not hasattr(cfg, "legacy_ai_python")
+
+    forbidden = ("LEGACY_AI_DIR", "LEGACY_AI_PYTHON", "legacy/computer_use_ootb", "../legacy")
+    files_to_scan = list((APP_ROOT / "app").rglob("*.py")) + [
+        APP_ROOT / "docker-compose.yml",
+        APP_ROOT / ".env.example",
+        APP_ROOT / "Dockerfile",
+        APP_ROOT / "README.md",
+    ]
+    for path in files_to_scan:
+        content = path.read_text(encoding="utf-8")
+        for token in forbidden:
+            assert token not in content, f"Unexpected legacy reference {token!r} in {path}"

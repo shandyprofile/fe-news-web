@@ -23,8 +23,7 @@ class Settings:
     upload_dir: Path = Path("./uploads")
     jobs_dir: Path = Path("./data/jobs")
     seen_cache_path: Path = Path("./data/cache/seen_links.db")
-    legacy_ai_dir: Path = Path("../legacy/computer_use_ootb")
-    legacy_ai_python: Path | None = None
+    crawl_config_dir: Path = Path(__file__).resolve().parents[1] / "config"
     openai_api_key: str | None = field(default=None, repr=False)
     llm_model: str = "gpt-4o-mini"
     llm_timeout_seconds: float = 30.0
@@ -98,15 +97,12 @@ class Settings:
             seen_cache_path=Path(
                 source.get("SEEN_CACHE_PATH", "./data/cache/seen_links.db")
             ).expanduser(),
-            legacy_ai_dir=Path(
-                source.get("LEGACY_AI_DIR", "../legacy/computer_use_ootb")
+            crawl_config_dir=Path(
+                source.get(
+                    "CRAWL_CONFIG_DIR",
+                    str(Path(__file__).resolve().parents[1] / "config"),
+                )
             ).expanduser(),
-            legacy_ai_python=(
-                Path(py_path).expanduser()
-                if (py_path := source.get("LEGACY_AI_PYTHON")) is not None
-                and py_path.strip()
-                else None
-            ),
             openai_api_key=(
                 api_key.strip()
                 if (api_key := source.get("OPENAI_API_KEY")) is not None
