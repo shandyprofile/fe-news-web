@@ -17,6 +17,11 @@ function getCsrfToken() {
   return (meta && meta.getAttribute("content")) || getCookie("news_csrf");
 }
 
+function countWords(text) {
+  const trimmed = (text || "").trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   // Attach CSRF header automatically for same-origin jQuery AJAX mutations.
   if (window.jQuery) {
@@ -62,6 +67,46 @@ document.addEventListener("DOMContentLoaded", () => {
         row.style.display = !term || text.includes(term) ? "" : "none";
       });
     });
+  });
+
+  // Word counter and max-word validation for manual news fields
+  document.querySelectorAll("[data-max-words]").forEach((field) => {
+    const maxWords = parseInt(field.getAttribute("data-max-words") || "0", 10);
+    if (!maxWords) return;
+    const counterId = field.getAttribute("data-word-counter");
+    const feedbackId = field.getAttribute("data-word-feedback");
+    const counterEl = counterId ? document.getElementById(counterId) : null;
+    const feedbackEl = feedbackId ? document.getElementById(feedbackId) : null;
+    const requiredMsg = feedbackEl ? feedbackEl.textContent : "This field is required.";
+
+    const syncWordCount = () => {
+      const words = countWords(field.value);
+      const exceeded = words > maxWords;
+      if (counterEl) {
+        counterEl.textContent = `${words} / ${maxWords} words`;
+        counterEl.classList.toggle("text-danger", exceeded);
+        counterEl.classList.toggle("fw-semibold", exceeded);
+        counterEl.classList.toggle("text-muted", !exceeded);
+      }
+      if (exceeded) {
+        const msg = `Maximum ${maxWords} words allowed (currently ${words} words).`;
+        field.setCustomValidity(msg);
+        if (feedbackEl) {
+          feedbackEl.textContent = msg;
+        }
+      } else {
+        field.setCustomValidity("");
+        if (feedbackEl) {
+          feedbackEl.textContent = field.hasAttribute("required") && !field.value.trim()
+            ? requiredMsg
+            : `Must not exceed ${maxWords} words.`;
+        }
+      }
+    };
+
+    syncWordCount();
+    field.addEventListener("input", syncWordCount);
+    field.addEventListener("change", syncWordCount);
   });
 
   // Bootstrap client-side form validation

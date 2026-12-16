@@ -162,10 +162,15 @@
       },
       error(xhr) {
         statusFailed();
+        const detail = xhr.responseJSON?.detail;
+        const detailMsg =
+          typeof detail === "string"
+            ? detail
+            : detail?.error || detail?.message || null;
         const msg =
-          xhr.responseJSON?.detail ||
+          detailMsg ||
           xhr.responseJSON?.error?.message ||
-          "Crawl job endpoint unavailable (pending WS5).";
+          (xhr.status ? `Request failed (HTTP ${xhr.status}).` : "Network error while contacting server.");
         $("#crawlStatus").text(msg);
       },
     });

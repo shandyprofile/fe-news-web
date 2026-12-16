@@ -51,13 +51,35 @@
   </div>
 
   <div class="col-12">
-    <label class="form-label" for="content-new">Content</label>
-    <textarea class="form-control" id="content-new" name="content" rows="12" required>{{ form_data.get('content', '') }}</textarea>
-    <div class="invalid-feedback">Content is required.</div>
+    <div class="d-flex justify-content-between align-items-center mb-1">
+      <label class="form-label mb-0" for="summary-new">Summary</label>
+      <small class="text-muted" id="summaryWordCount">0 / 50 words</small>
+    </div>
+    <textarea
+      class="form-control"
+      name="summary"
+      id="summary-new"
+      rows="3"
+      data-max-words="50"
+      data-word-counter="summaryWordCount"
+      data-word-feedback="summaryFeedback">{{ form_data.get('summary', '') }}</textarea>
+    <div class="invalid-feedback" id="summaryFeedback">Summary must not exceed 50 words.</div>
   </div>
 
   <div class="col-12">
-    <label class="form-label" for="summary-new">Summary</label>
-    <textarea class="form-control" name="summary" id="summary-new" rows="3">{{ form_data.get('summary', '') }}</textarea>
+    <div class="d-flex justify-content-between align-items-center mb-1">
+      <label class="form-label mb-0" for="content-new">Content</label>
+      <small class="text-muted" id="contentWordCount">0 / 200 words</small>
+    </div>
+    <textarea
+      class="form-control"
+      id="content-new"
+      name="content"
+      rows="12"
+      data-max-words="200"
+      data-word-counter="contentWordCount"
+      data-word-feedback="contentFeedback"
+      required>{{ form_data.get('content', '') }}</textarea>
+    <div class="invalid-feedback" id="contentFeedback">Content is required.</div>
   </div>
 </div>
