@@ -1653,7 +1653,6 @@ body {
   cursor: move;
   margin-bottom: 15px;
   transition: .3s;
-  height: 200px;
 }
 
 .news-card:hover {

@@ -99,6 +99,8 @@ def fe_news_index(
     categories = _categories_uc(request).list_categories()
     drafts = _news_uc(request).list_drafts()
     newsletters = _newsletters_uc(request).list_newsletters()
+    setting = _sources_uc(request).get_settings()
+    time_schedule = str(setting.get("timeSchedule") or "15:00").strip() or "15:00"
 
     serialized_drafts = [_serialize_news_item(item) for item in drafts]
     category_list_data = [
@@ -121,6 +123,7 @@ def fe_news_index(
             "category_list_data": category_list_data,
             "uncategorized_news_data": uncategorized_news_data,
             "newsletters": newsletters,
+            "time_schedule": time_schedule,
         },
         principal=principal,
     )

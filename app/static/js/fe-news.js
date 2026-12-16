@@ -6,6 +6,7 @@
   const categoryList = bootstrap.categoryList || [];
   const uncategorizedNews = bootstrap.uncategorizedNews || [];
   const defaultImageUrl = bootstrap.defaultImageUrl || "/static/images/fe_new_default.png";
+  const timeSchedule = (bootstrap.timeSchedule || "15:00").trim() || "15:00";
 
   const allNewsList = [
     ...categoryList.flatMap((category) => category.news || []),
@@ -15,6 +16,72 @@
 
   let categorySortables = [];
   let archiveSortable = null;
+
+  function formatCreatedAt(raw) {
+    if (!raw) return "-";
+    return String(raw).replace("T", " ").slice(0, 19);
+  }
+
+  function isFeaturedCategory(category) {
+    const name = (category && category.category ? String(category.category) : "").trim().toLowerCase();
+    return name === "tiêu điểm" || name === "tieu diem";
+  }
+
+  function getTodayLocalDateStr() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function parseScheduleTime(scheduleStr) {
+    const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(scheduleStr);
+    if (!match) return { hours: 15, minutes: 0, label: "15:00" };
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    return {
+      hours,
+      minutes,
+      label: `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`,
+    };
+  }
+
+  function getScheduleWindow(dateStr) {
+    if (!dateStr) return null;
+    const parts = dateStr.split("-").map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+    const { hours, minutes, label } = parseScheduleTime(timeSchedule);
+    const end = new Date(parts[0], parts[1] - 1, parts[2], hours, minutes, 0, 0);
+    const start = new Date(end.getTime() - 24 * 60 * 60 * 1000);
+    return { start, end, label };
+  }
+
+  function parseItemDate(raw) {
+    if (!raw) return null;
+    const str = String(raw).trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(str);
+    if (match) {
+      return new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        Number(match[4]),
+        Number(match[5]),
+        Number(match[6] || 0),
+        0
+      );
+    }
+    const parsed = new Date(str);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function formatDisplayDate(dt) {
+    const d = String(dt.getDate()).padStart(2, "0");
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const y = dt.getFullYear();
+    return `${d}/${m}/${y}`;
+  }
 
   function safeImageUrl(rawUrl) {
     if (typeof rawUrl !== "string") return defaultImageUrl;
@@ -26,7 +93,28 @@
   }
 
   function createNewsCard(item) {
-    const card = $("<div>").addClass("card news-card mb-3 position-relative").attr("data-id", item.id);
+    const card = $("<div>").addClass("card news-card mb-3").attr("data-id", item.id);
+
+    const actions = $("<div>").addClass("d-flex align-items-center gap-2");
+    $("<i>")
+      .addClass("bi bi-pencil-square card-action-btn detail-btn")
+      .attr("title", "Details")
+      .on("click", () => {
+        location.href = "/fe-news/edit-new/" + item.id;
+      })
+      .appendTo(actions);
+
+    $("<i>")
+      .addClass("bi bi-trash card-action-btn delete-btn")
+      .attr("title", "Remove")
+      .on("click", () => removeDraftItem(item.id))
+      .appendTo(actions);
+
+    const cardHeader = $("<div>")
+      .addClass("d-flex justify-content-between align-items-center px-3 py-2 border-bottom bg-light-subtle")
+      .append($("<small>").addClass("text-muted").text(formatCreatedAt(item.created_at)))
+      .append(actions);
+
     const row = $("<div>").addClass("row g-0");
     const image = $("<img>")
       .addClass("img-fluid rounded-start news-image")
@@ -43,7 +131,7 @@
     const contentCol = $("<div>").addClass("col-md-8");
     const body = $("<div>").addClass("card-body");
 
-    body.append($("<h4>").addClass("card-title fw-bold w-85").text(item.title || ""));
+    body.append($("<h4>").addClass("card-title fw-bold").text(item.title || ""));
     body.append($("<p>").addClass("card-text").text(item.summary || ""));
 
     if (item.source_url) {
@@ -54,21 +142,7 @@
 
     contentCol.append(body);
     row.append(imageCol, contentCol);
-    card.append(row);
-
-    $("<i>")
-      .addClass("bi bi-trash delete-btn")
-      .attr("title", "Remove")
-      .on("click", () => removeDraftItem(item.id))
-      .appendTo(card);
-
-    $("<i>")
-      .addClass("bi bi-pencil-square detail-btn")
-      .attr("title", "Details")
-      .on("click", () => {
-        location.href = "/fe-news/edit-new/" + item.id;
-      })
-      .appendTo(card);
+    card.append(cardHeader, row);
 
     return card;
   }
@@ -107,18 +181,51 @@
 
   function renderStoreArchive() {
     const archive = $("#archiveList");
+    const dateInput = document.getElementById("archiveDateFilter");
+    const descEl = document.getElementById("archiveDateFilterDesc");
+    const selectedDate = dateInput ? dateInput.value : "";
+    const windowRange = getScheduleWindow(selectedDate);
+
+    if (descEl) {
+      if (windowRange) {
+        descEl.textContent =
+          `From ${windowRange.label} day ${formatDisplayDate(windowRange.start)} ` +
+          `to ${windowRange.label} day ${formatDisplayDate(windowRange.end)}`;
+      } else {
+        descEl.textContent = `Displaying all stored articles.`;
+      }
+    }
+
+    const filteredArchive = windowRange
+      ? archiveList.filter((item) => {
+        const dt = parseItemDate(item.created_at);
+        return dt !== null && dt >= windowRange.start && dt <= windowRange.end;
+      })
+      : archiveList;
+
     archive.empty();
-    archiveList.forEach((item) => {
-      const card = $("<div>").addClass("card store-card mb-3 position-relative").attr("data-id", item.id);
+    if (!filteredArchive.length) {
+      archive.append(
+        $("<p>").addClass("text-muted small text-center py-3 mb-0").text("No stored articles found in this time range.")
+      );
+      return;
+    }
+
+    filteredArchive.forEach((item) => {
+      const card = $("<div>").addClass("card store-card mb-3").attr("data-id", item.id);
+      const addBtn = $("<i>")
+        .addClass("bi bi-plus card-action-btn add-btn")
+        .attr("title", "Add to Draft")
+        .on("click", () => addDraftItem(item.id));
+      const cardHeader = $("<div>")
+        .addClass("d-flex justify-content-between align-items-center px-3 py-2 border-bottom bg-light-subtle")
+        .append($("<small>").addClass("text-muted").text(formatCreatedAt(item.created_at)))
+        .append(addBtn);
+
       const body = $("<div>").addClass("card-body");
       $("<h4>").addClass("card-title fw-bold").text(item.title || "").appendTo(body);
       $("<p>").addClass("card-text").text(item.summary || "").appendTo(body);
-      $("<i>")
-        .addClass("bi bi-plus add-btn")
-        .attr("title", "Add to Draft")
-        .on("click", () => addDraftItem(item.id))
-        .appendTo(card);
-      card.append(body);
+      card.append(cardHeader, body);
       archive.append(card);
     });
   }
@@ -196,7 +303,23 @@
           dragClass: "sortable-drag",
           onAdd: function (evt) {
             const newsId = Number($(evt.item).data("id"));
-            const categoryId = $(evt.to).data("category-id");
+            const categoryId = Number($(evt.to).data("category-id"));
+            const targetCategory = categoryList.find((c) => c.id === categoryId);
+
+            if (isFeaturedCategory(targetCategory)) {
+              allNewsList
+                .filter(
+                  (news) =>
+                    news.id !== newsId &&
+                    news.status === "draft" &&
+                    Number(news.category_id) === categoryId
+                )
+                .forEach((oldItem) => {
+                  updateNewsCategory(oldItem.id, null);
+                  addToArchive(oldItem);
+                });
+            }
+
             updateNewsCategory(newsId, categoryId);
             removeFromArchive(newsId);
             renderAll();
@@ -283,6 +406,16 @@
       complete: function () {
         $btn.prop("disabled", false).html(originalHtml);
       },
+    });
+  }
+
+  const archiveDateInput = document.getElementById("archiveDateFilter");
+  if (archiveDateInput) {
+    if (!archiveDateInput.value) {
+      archiveDateInput.value = getTodayLocalDateStr();
+    }
+    archiveDateInput.addEventListener("change", () => {
+      renderStoreArchive();
     });
   }
 

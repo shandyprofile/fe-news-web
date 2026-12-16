@@ -1,31 +1,20 @@
-.news-card, .store-card {
-    position: relative;
-}
-
-.delete-btn, .detail-btn, .add-btn {
-    position: absolute;
-    font-size: 20px;
+.card-action-btn {
+    font-size: 18px;
     cursor: pointer;
-    z-index: 10;
-    top: 10px;
-    right: 10px;
+    line-height: 1;
 }
 
-.detail-btn {
+.card-action-btn.detail-btn {
     color: var(--admin-sidebar-icon);
-    right: 30px;
 }
 
-.delete-btn {
+.card-action-btn.delete-btn {
     color: #b02a37;
 }
 
-.add-btn {
+.card-action-btn.add-btn {
     color: #198754;
-}
-
-.delete-btn:hover {
-    color: #b02a37;
+    font-size: 20px;
 }
 
 #archiveList *,
