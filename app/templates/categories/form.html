@@ -22,6 +22,7 @@
         <div class="alert alert-danger" role="alert">{{ error }}</div>
       {% endif %}
 
+      {% set is_pinned = category and (category.id == 1 or (category.category | trim | lower) in ['tiêu điểm', 'tieu diem']) %}
       <div class="row g-3">
         <div class="col-md-6">
           <label class="form-label" for="categoryName">Category <span class="text-danger">*</span></label>
@@ -31,7 +32,21 @@
 
         <div class="col-md-6">
           <label class="form-label" for="sortOrder">Sort Order</label>
-          <input type="number" class="form-control" id="sortOrder" name="sort_order" value="{{ category.sort_order if category else 0 }}" min="0">
+          {% if is_pinned %}
+            <input type="number" class="form-control" id="sortOrder" value="1" min="1" max="1" disabled>
+            <input type="hidden" name="sort_order" value="1">
+            <small class="text-muted">Tiêu điểm luôn cố định ở vị trí Sort Order 1.</small>
+          {% else %}
+            <input
+              type="number"
+              class="form-control"
+              id="sortOrder"
+              name="sort_order"
+              value="{{ (category.sort_order if category.sort_order >= 2 else 2) if category else 2 }}"
+              min="2"
+              required>
+            <div class="invalid-feedback">Sort Order must be 2 or greater.</div>
+          {% endif %}
         </div>
 
         <div class="col-md-6">

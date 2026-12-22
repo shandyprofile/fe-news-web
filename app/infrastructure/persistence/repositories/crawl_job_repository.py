@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import json
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
 from app.business.jobs.entities import (
@@ -100,7 +100,12 @@ class SqlAlchemyCrawlJobRepository:
     def get_active_job(self) -> CrawlJob | None:
         stmt = (
             select(CrawlJobModel)
-            .where(CrawlJobModel.status.in_(sorted(ACTIVE_CRAWL_JOB_STATUSES)))
+            .where(
+                or_(
+                    CrawlJobModel.status.in_(sorted(ACTIVE_CRAWL_JOB_STATUSES)),
+                    CrawlJobModel.classification_status == ClassificationStatus.RUNNING.value,
+                )
+            )
             .order_by(desc(CrawlJobModel.created_at))
             .limit(1)
         )

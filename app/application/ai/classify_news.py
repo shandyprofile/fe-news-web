@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from app.ai.classification import NewsClassificationService
+from app.ai.classification import NewsClassificationService, find_featured_category_id
 from app.ai.contracts import (
     ClassificationCategoryInput,
     ClassificationConfigurationError,
@@ -46,10 +46,11 @@ class ClassifyNews:
         """Classify an unsaved manual draft against configured categories."""
         with self._uow_factory() as uow:
             categories = uow.categories.list_all()
+            draft_items = uow.news.list_drafts()
         if not categories:
             raise ClassificationConfigurationError("No categories are configured.")
 
-        category_inputs = [
+        all_category_inputs = [
             ClassificationCategoryInput(
                 id=item.id,
                 category=item.category,
@@ -57,6 +58,17 @@ class ClassifyNews:
             )
             for item in categories
         ]
+        featured_id = find_featured_category_id(all_category_inputs)
+        featured_occupied = (
+            featured_id is not None
+            and len(all_category_inputs) > 1
+            and any(d.news.category_id == featured_id for d in draft_items)
+        )
+        category_inputs = (
+            [c for c in all_category_inputs if c.id != featured_id]
+            if featured_occupied
+            else all_category_inputs
+        )
         results = self._service.classify(
             news=[
                 ClassificationNewsInput(
@@ -103,6 +115,28 @@ class ClassifyNews:
             if not selected_news:
                 return []
 
+            category_inputs = [
+                ClassificationCategoryInput(
+                    id=cat.id,
+                    category=cat.category,
+                    description=cat.description,
+                )
+                for cat in categories
+            ]
+            featured_id = find_featured_category_id(category_inputs)
+
+            # Include any pre-existing 'Tiêu điểm' drafts so across ALL drafts
+            # on the curation board, 'Tiêu điểm' never accumulates > 1 article.
+            batch_news = list(selected_news)
+            selected_ids = {item.id for item in selected_news}
+            if persist and featured_id is not None and news_ids is not None:
+                for draft in draft_items:
+                    if (
+                        draft.news.category_id == featured_id
+                        and draft.news.id not in selected_ids
+                    ):
+                        batch_news.append(draft.news)
+
             results = self._service.classify(
                 news=[
                     ClassificationNewsInput(
@@ -111,28 +145,41 @@ class ClassifyNews:
                         summary=item.summary,
                         content=item.content,
                     )
-                    for item in selected_news
+                    for item in batch_news
                 ],
-                categories=[
-                    ClassificationCategoryInput(
-                        id=cat.id,
-                        category=cat.category,
-                        description=cat.description,
-                    )
-                    for cat in categories
-                ],
+                categories=category_inputs,
             )
             if persist and results:
+                assignments: dict[int, int | None] = {
+                    item.id: item.category_id for item in results
+                }
+                if featured_id is not None:
+                    featured_winners = [
+                        item.id for item in results if item.category_id == featured_id
+                    ]
+                    winner_id = featured_winners[0] if featured_winners else None
+                    # Ensure no other draft in DB remains in 'Tiêu điểm'
+                    for draft in draft_items:
+                        if (
+                            draft.news.category_id == featured_id
+                            and draft.news.id != winner_id
+                            and draft.news.id not in assignments
+                        ):
+                            assignments[draft.news.id] = None
+
                 uow.news.update_categories(
                     [
                         NewsCategoryAssignment(
-                            news_id=item.id,
-                            category_id=item.category_id,
+                            news_id=nid,
+                            category_id=cid,
                         )
-                        for item in results
+                        for nid, cid in assignments.items()
                     ]
                 )
                 uow.commit()
+
+            if news_ids is not None:
+                return [item for item in results if item.id in selected_ids]
             return results
 
     def classify_payload(

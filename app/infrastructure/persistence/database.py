@@ -25,8 +25,10 @@ def build_engine(database_url: str, *, create_if_missing: bool = False) -> Engin
     url = make_url(database_url)
     connect_args: dict[str, object] = {}
 
+    sqlite_path: Path | None = None
     if url.get_backend_name() == "sqlite":
         connect_args["check_same_thread"] = False
+        connect_args["timeout"] = 10
         sqlite_path = _sqlite_file_path(url)
         if sqlite_path is not None and not sqlite_path.exists():
             if not create_if_missing:
@@ -39,18 +41,25 @@ def build_engine(database_url: str, *, create_if_missing: bool = False) -> Engin
 
     engine = create_engine(url, connect_args=connect_args, pool_pre_ping=True)
     if url.get_backend_name() == "sqlite":
-        _register_sqlite_foreign_keys(engine)
+        _register_sqlite_foreign_keys(engine, enable_wal=sqlite_path is not None)
     return engine
 
 
-def _register_sqlite_foreign_keys(engine: Engine) -> None:
-    """Enable SQLite foreign-key enforcement on every opened connection."""
+def _register_sqlite_foreign_keys(engine: Engine, *, enable_wal: bool = False) -> None:
+    """Enable SQLite foreign-key enforcement and concurrent WAL settings."""
 
     @event.listens_for(engine, "connect")
     def _set_sqlite_pragma(dbapi_connection: object, _connection_record: object) -> None:
         cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
-        cursor.execute("PRAGMA foreign_keys = ON")
-        cursor.close()
+        try:
+            cursor.execute("PRAGMA foreign_keys = ON")
+            cursor.execute("PRAGMA busy_timeout = 5000")
+            if enable_wal:
+                cursor.execute("PRAGMA journal_mode = WAL")
+        except Exception:
+            pass
+        finally:
+            cursor.close()
 
 
 def build_session_factory(engine: Engine) -> sessionmaker[Session]:

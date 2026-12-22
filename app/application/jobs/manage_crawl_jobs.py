@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+import threading
 from typing import Any
 import uuid
 
@@ -36,6 +37,7 @@ class ManageCrawlJobs:
     ) -> None:
         self._uow_factory = uow_factory
         self._enqueue_job = enqueue_job
+        self._submit_lock = threading.Lock()
 
     def set_enqueue_callback(self, enqueue_job: Callable[[str], None]) -> None:
         """Attach the background worker enqueue callback after bootstrap wiring."""
@@ -51,47 +53,64 @@ class ManageCrawlJobs:
         created_by: int | None = None,
     ) -> CrawlJob:
         """Persist a queued crawl job and notify the background worker."""
-        with self._uow_factory() as uow:
-            active = uow.crawl_jobs.get_active_job()
-            if active is not None:
-                raise CrawlJobAlreadyRunningError(active.id)
+        with self._submit_lock:
+            with self._uow_factory() as uow:
+                active = uow.crawl_jobs.get_active_job()
+                if active is not None:
+                    raise CrawlJobAlreadyRunningError(active.id)
 
-            resolved_sources = sources
-            if resolved_sources is None:
-                enabled_sites = uow.sites.list_enabled()
-                resolved_sources = [
-                    {
-                        "name": site.name,
-                        "type": site.type,
-                        "url": site.base_url,
-                        "is_listing": site.is_listing,
-                        "slug": site.slug,
-                    }
-                    for site in enabled_sites
-                ]
+                resolved_sources = sources
+                if resolved_sources is None:
+                    enabled_sites = uow.sites.list_enabled()
+                    resolved_sources = [
+                        {
+                            "name": site.name,
+                            "type": site.type,
+                            "url": site.base_url,
+                            "is_listing": site.is_listing,
+                            "slug": site.slug,
+                        }
+                        for site in enabled_sites
+                    ]
 
-            if not resolved_sources:
-                raise NoCrawlSourcesError("No enabled crawl sources configured.")
+                if not resolved_sources:
+                    raise NoCrawlSourcesError("No enabled crawl sources configured.")
 
-            job_id = uuid.uuid4().hex[:16]
-            job = uow.crawl_jobs.create(
-                job_id=job_id,
-                status=CrawlJobStatus.QUEUED.value,
-                sources=resolved_sources,
-                params={
-                    "hours": float(hours),
-                    "max_tabs": int(max_tabs),
-                    "wait_sec": float(wait_sec),
-                },
-                created_by=created_by,
-                current_step="Queued",
-                progress_logs=[f"Queued crawl job {job_id} with {len(resolved_sources)} source(s)."],
-            )
-            uow.commit()
+                job_id = uuid.uuid4().hex[:16]
+                job = uow.crawl_jobs.create(
+                    job_id=job_id,
+                    status=CrawlJobStatus.QUEUED.value,
+                    sources=resolved_sources,
+                    params={
+                        "hours": float(hours),
+                        "max_tabs": int(max_tabs),
+                        "wait_sec": float(wait_sec),
+                    },
+                    created_by=created_by,
+                    current_step="Queued",
+                    progress_logs=[
+                        f"Queued crawl job {job_id} with {len(resolved_sources)} source(s)."
+                    ],
+                )
+                uow.commit()
 
         if self._enqueue_job is not None:
             self._enqueue_job(job.id)
         return job
+
+    def get_active_job(self) -> CrawlJob | None:
+        """Return the currently active (QUEUED/PENDING/RUNNING) crawl job, if any."""
+        with self._uow_factory() as uow:
+            return uow.crawl_jobs.get_active_job()
+
+    def get_latest_job(self) -> CrawlJob | None:
+        """Return the active job if one exists, otherwise the most recent crawl job."""
+        with self._uow_factory() as uow:
+            active = uow.crawl_jobs.get_active_job()
+            if active is not None:
+                return active
+            recent = uow.crawl_jobs.list_recent(limit=1)
+            return recent[0] if recent else None
 
     def list_jobs(self, *, limit: int = 50) -> list[CrawlJob]:
         """Return recent crawl jobs ordered newest-first."""

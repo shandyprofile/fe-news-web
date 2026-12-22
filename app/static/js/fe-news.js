@@ -147,8 +147,15 @@
     return card;
   }
 
+  function isPinnedCategory(category) {
+    return (category && Number(category.id) === 1) || isFeaturedCategory(category);
+  }
+
   function createCategorySection(category) {
-    const section = $("<div>").addClass("mb-4 board-column category-item").attr("data-id", category.id);
+    const pinned = isPinnedCategory(category);
+    const section = $("<div>")
+      .addClass("mb-4 board-column category-item" + (pinned ? " is-pinned-category" : ""))
+      .attr("data-id", category.id);
     section.append($("<h4>").addClass("border-bottom pb-2 mb-3").text(category.category));
     section.append($("<div>").addClass("category-list").attr("data-category-id", category.id));
     return section;
@@ -278,6 +285,15 @@
         ghostClass: "sortable-ghost",
         chosenClass: "sortable-chosen",
         dragClass: "sortable-drag",
+        onMove: function (evt) {
+          if (evt.dragged && evt.dragged.classList.contains("is-pinned-category")) {
+            return false;
+          }
+          if (evt.related && evt.related.classList.contains("is-pinned-category") && !evt.willInsertAfter) {
+            return false;
+          }
+          return true;
+        },
         onEnd: function () {
           const sortOrders = [];
           $("#draftList .category-item").each(function (index) {

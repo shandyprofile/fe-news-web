@@ -18,7 +18,7 @@ from app.application.jobs.manage_crawl_jobs import (
     ManageCrawlJobs,
     NoCrawlSourcesError,
 )
-from app.business.jobs.entities import CrawlJob, CrawlJobStatus
+from app.business.jobs.entities import ClassificationStatus, CrawlJob, CrawlJobStatus
 from app.presentation.api.auth_dependencies import (
     require_admin,
     require_admin_cookie_csrf,
@@ -84,6 +84,15 @@ class CrawlJobListResponse(BaseModel):
     jobs: list[CrawlJobDetailResponse]
 
 
+class CrawlJobSyncResponse(BaseModel):
+    """Active crawl job (or latest finished job) for Admin UI synchronization."""
+
+    active: bool
+    job: CrawlJobDetailResponse | None = None
+    status_url: str | None = None
+    events_url: str | None = None
+
+
 def _jobs_uc(request: Request) -> ManageCrawlJobs:
     return request.app.state.manage_crawl_jobs
 
@@ -146,6 +155,8 @@ def create_crawl_job(
             detail={
                 "error": "Another crawl job is already active.",
                 "active_job_id": exc.active_job_id,
+                "status_url": f"/api/v1/crawl-jobs/{exc.active_job_id}",
+                "events_url": f"/api/v1/crawl-jobs/{exc.active_job_id}/events",
             },
         ) from exc
     except NoCrawlSourcesError as exc:
@@ -171,6 +182,32 @@ def list_crawl_jobs(
     return CrawlJobListResponse(jobs=[_to_detail_response(job) for job in jobs])
 
 
+@router.get("/active", response_model=CrawlJobSyncResponse)
+def get_active_or_latest_crawl_job(
+    request: Request,
+    _: Annotated[AuthenticatedPrincipal, Depends(require_admin)],
+) -> CrawlJobSyncResponse:
+    """Return the currently active crawl job, or the most recent job when idle."""
+    use_case = _jobs_uc(request)
+    active_job = use_case.get_active_job()
+    if active_job is not None:
+        return CrawlJobSyncResponse(
+            active=True,
+            job=_to_detail_response(active_job),
+            status_url=f"/api/v1/crawl-jobs/{active_job.id}",
+            events_url=f"/api/v1/crawl-jobs/{active_job.id}/events",
+        )
+    latest_job = use_case.get_latest_job()
+    if latest_job is not None:
+        return CrawlJobSyncResponse(
+            active=False,
+            job=_to_detail_response(latest_job),
+            status_url=f"/api/v1/crawl-jobs/{latest_job.id}",
+            events_url=None,
+        )
+    return CrawlJobSyncResponse(active=False, job=None)
+
+
 @router.get("/{job_id}", response_model=CrawlJobDetailResponse)
 def get_crawl_job(
     job_id: str,
@@ -194,26 +231,41 @@ async def stream_crawl_job_events(
     """Stream crawl job status updates via Server-Sent Events."""
     use_case = _jobs_uc(request)
     try:
-        initial = use_case.get_job(job_id)
+        initial = await asyncio.to_thread(use_case.get_job, job_id)
     except CrawlJobNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     async def _event_stream():
-        last_signature: tuple[str, int, int] | None = None
+        last_signature: tuple[str, str | None, int, int, str | None] | None = None
         current = initial
-        for _ in range(1200):
-            signature = (current.status, current.progress_pct, len(current.progress_logs))
+        ticks_since_emit = 0
+        for _ in range(2400):
+            signature = (
+                current.status,
+                current.current_step,
+                current.progress_pct,
+                len(current.progress_logs),
+                current.classification_status,
+            )
             if signature != last_signature:
                 payload = _to_detail_response(current).model_dump(mode="json")
                 yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
                 last_signature = signature
-            if current.status in _TERMINAL_STATUSES:
+                ticks_since_emit = 0
+            elif ticks_since_emit >= 30:
+                yield ": keep-alive\n\n"
+                ticks_since_emit = 0
+            if (
+                current.status in _TERMINAL_STATUSES
+                and current.classification_status != ClassificationStatus.RUNNING.value
+            ):
                 break
             if await request.is_disconnected():
                 break
             await asyncio.sleep(0.5)
+            ticks_since_emit += 1
             try:
-                current = use_case.get_job(job_id)
+                current = await asyncio.to_thread(use_case.get_job, job_id)
             except CrawlJobNotFoundError:
                 break
 

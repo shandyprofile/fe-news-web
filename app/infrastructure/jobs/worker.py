@@ -8,6 +8,7 @@ import logging
 import queue
 import re
 import threading
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.exc import OperationalError
 
@@ -18,8 +19,13 @@ from app.application.jobs.manage_crawl_jobs import (
     ManageCrawlJobs,
     NoCrawlSourcesError,
 )
+from app.application.ports.repositories import CreateNewsInput
 from app.application.unit_of_work import UnitOfWork
 from app.business.jobs.entities import ClassificationStatus, CrawlJobStatus
+
+if TYPE_CHECKING:
+    from app.application.ai.classify_news import ClassifyNews
+    from app.application.news.manage_news import ManageNews
 
 logger = logging.getLogger(__name__)
 _TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
@@ -34,12 +40,16 @@ class CrawlJobWorker:
         uow_factory: Callable[[], UnitOfWork],
         pipeline: ProcessingPipeline,
         manage_jobs: ManageCrawlJobs,
+        manage_news: ManageNews | None = None,
+        classify_news: ClassifyNews | None = None,
         enable_scheduler: bool = True,
         default_time_schedule: str = "15:00",
     ) -> None:
         self._uow_factory = uow_factory
         self._pipeline = pipeline
         self._manage_jobs = manage_jobs
+        self._manage_news = manage_news
+        self._classify_news = classify_news
         self._enable_scheduler = enable_scheduler
         self._time_schedule = self._normalize_time(default_time_schedule)
         self._queue: queue.Queue[str | None] = queue.Queue()
@@ -184,6 +194,7 @@ class CrawlJobWorker:
                 )
                 progress_uow.commit()
 
+        created_ids: list[int] = []
         try:
             result = self._pipeline.run_pipeline(
                 job.sources,
@@ -192,6 +203,12 @@ class CrawlJobWorker:
                 max_tabs=int(job.params.get("max_tabs", 3)),
                 wait_sec=float(job.params.get("wait_sec", 4.0)),
                 progress_callback=_on_progress,
+            )
+            created_ids = self._import_crawled_articles(
+                job_id=job.id,
+                result=result,
+                created_by=job.created_by,
+                on_progress=_on_progress,
             )
         except CrawlPipelineError as exc:
             logger.warning("Crawl job %s failed with %s: %s", job_id, exc.code, exc)
@@ -203,6 +220,7 @@ class CrawlJobWorker:
                     log_lines=[str(exc)],
                 )
                 uow.commit()
+            return
         except Exception as exc:
             logger.exception("Unexpected error while executing crawl job %s", job_id)
             with self._uow_factory() as uow:
@@ -213,16 +231,138 @@ class CrawlJobWorker:
                     log_lines=[f"Unexpected pipeline error ({type(exc).__name__})."],
                 )
                 uow.commit()
-        else:
-            with self._uow_factory() as uow:
-                uow.crawl_jobs.mark_completed(
-                    job_id,
-                    result=result,
-                    current_step="Completed",
-                    progress_pct=100,
-                    log_lines=[f"Crawl job {job_id} completed successfully."],
+            return
+
+        should_classify = bool(created_ids and self._classify_news is not None)
+        claimed_classification = False
+        with self._uow_factory() as uow:
+            uow.crawl_jobs.mark_completed(
+                job_id,
+                result=result,
+                current_step="Completed",
+                progress_pct=100,
+                log_lines=[f"Crawl job {job_id} completed successfully."],
+            )
+            if should_classify:
+                claimed_classification = uow.crawl_jobs.try_start_classification(job_id)
+            uow.commit()
+
+        # Run AI classification ONLY AFTER all crawling & importing has COMPLETED.
+        if should_classify and claimed_classification:
+            self._classify_imported_articles(
+                job_id=job.id,
+                created_ids=created_ids,
+            )
+
+    def _import_crawled_articles(
+        self,
+        *,
+        job_id: str,
+        result: dict[str, Any] | None,
+        created_by: int | None,
+        on_progress: Callable[[str, str | None, int | None], None],
+    ) -> list[int]:
+        """Persist all crawled articles as drafts before marking the crawl job completed."""
+        if self._manage_news is None or not isinstance(result, dict):
+            return []
+        raw_data = result.get("data")
+        if not isinstance(raw_data, dict):
+            return []
+
+        inputs: list[CreateNewsInput] = []
+        for group in raw_data.values():
+            if not isinstance(group, list):
+                continue
+            for item in group:
+                if not isinstance(item, dict):
+                    continue
+                title = str(item.get("title") or "").strip()
+                content = str(item.get("content") or "").strip()
+                if not title or not content:
+                    continue
+                summary_val = item.get("summary")
+                summary = str(summary_val).strip() or None if summary_val is not None else None
+                tags_val = item.get("tags")
+                tags = str(tags_val).strip() or None if tags_val is not None else None
+                image_val = item.get("thumbnail") or item.get("image_url")
+                image_url = str(image_val).strip() or None if image_val else None
+                src_val = item.get("url") or item.get("source_url")
+                source_url = str(src_val).strip() or None if src_val else None
+                inputs.append(
+                    CreateNewsInput(
+                        title=title,
+                        content=content,
+                        summary=summary,
+                        category=None,
+                        tags=tags,
+                        image_url=image_url,
+                        source_url=source_url,
+                        status="draft",
+                        created_type="crawler",
+                        created_by=created_by,
+                    )
                 )
-                uow.commit()
+
+        if not inputs:
+            self._manage_jobs.record_import_result(job_id, imported_news_ids=[])
+            return []
+
+        on_progress(f"Importing {len(inputs)} crawled article(s)...", "importing", 95)
+        import_result = self._manage_news.import_crawler_drafts(
+            inputs,
+            created_by=created_by,
+        )
+        created_ids = [news.id for news in import_result.created_news]
+        self._manage_jobs.record_import_result(
+            job_id,
+            imported_news_ids=created_ids,
+        )
+        on_progress(
+            f"Imported {len(created_ids)} new draft(s) "
+            f"({len(import_result.skipped_duplicates)} duplicate(s) skipped).",
+            "importing",
+            98,
+        )
+        return created_ids
+
+    def _classify_imported_articles(
+        self,
+        *,
+        job_id: str,
+        created_ids: list[int],
+    ) -> None:
+        """Run AI category classification strictly after crawl job completion."""
+        if not created_ids or self._classify_news is None:
+            return
+        try:
+            cls_items = self._classify_news.classify_drafts(
+                news_ids=created_ids,
+                persist=True,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Post-crawl AI classification failed for job %s: %s",
+                job_id,
+                exc,
+            )
+            self._manage_jobs.mark_classification_failed(
+                job_id,
+                error_message=str(exc),
+            )
+            return
+
+        serialized_cls = [
+            {
+                "id": item.id,
+                "category_id": item.category_id,
+                "confidence": item.confidence,
+            }
+            for item in cls_items
+        ]
+        self._manage_jobs.mark_classification_completed(
+            job_id,
+            results=serialized_cls,
+        )
 
     def _scheduler_loop(self) -> None:
         while not self._stop_event.is_set():
@@ -233,7 +373,13 @@ class CrawlJobWorker:
                 self._last_scheduled_date = today
                 try:
                     self._manage_jobs.submit_job()
-                except (CrawlJobAlreadyRunningError, NoCrawlSourcesError):
+                except CrawlJobAlreadyRunningError as exc:
+                    logger.info(
+                        "Skipping scheduled crawl at %s because crawl job %s is already active.",
+                        hhmm,
+                        exc.active_job_id,
+                    )
+                except NoCrawlSourcesError:
                     pass
                 except Exception:
                     logger.exception("Scheduled crawl trigger failed.")

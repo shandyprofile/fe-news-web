@@ -38,21 +38,58 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Sidebar mobile toggle
-  const sidebar = document.getElementById("adminSidebar");
-  document.querySelectorAll("[data-sidebar-toggle]").forEach((btn) => {
+  // Sidebar toggle: desktop (>= 992px) toggles `sidebar-mini`, mobile (< 992px) toggles `sidebar-open`
+  const desktopQuery = window.matchMedia("(min-width: 992px)");
+  const SIDEBAR_MINI_KEY = "fe_news_sidebar_mini";
+  const toggleButtons = document.querySelectorAll("[data-sidebar-toggle]");
+
+  const syncSidebarAria = () => {
+    const expanded = desktopQuery.matches
+      ? !document.body.classList.contains("sidebar-mini")
+      : document.body.classList.contains("sidebar-open");
+    toggleButtons.forEach((btn) => {
+      btn.setAttribute("aria-expanded", expanded ? "true" : "false");
+    });
+  };
+
+  try {
+    if (desktopQuery.matches && localStorage.getItem(SIDEBAR_MINI_KEY) === "1") {
+      document.body.classList.add("sidebar-mini");
+    }
+  } catch (_err) {
+    // Ignore storage access errors in restricted modes.
+  }
+  syncSidebarAria();
+
+  toggleButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.body.classList.toggle("sidebar-open");
-      if (sidebar) {
-        const expanded = document.body.classList.contains("sidebar-open");
-        btn.setAttribute("aria-expanded", expanded ? "true" : "false");
+      if (desktopQuery.matches) {
+        document.body.classList.remove("sidebar-open");
+        const isMini = document.body.classList.toggle("sidebar-mini");
+        try {
+          localStorage.setItem(SIDEBAR_MINI_KEY, isMini ? "1" : "0");
+        } catch (_err) {
+          // Ignore storage write errors.
+        }
+      } else {
+        document.body.classList.toggle("sidebar-open");
       }
+      syncSidebarAria();
     });
   });
+
   document.querySelectorAll("[data-sidebar-close]").forEach((el) => {
     el.addEventListener("click", () => {
       document.body.classList.remove("sidebar-open");
+      syncSidebarAria();
     });
+  });
+
+  desktopQuery.addEventListener("change", (evt) => {
+    if (evt.matches) {
+      document.body.classList.remove("sidebar-open");
+    }
+    syncSidebarAria();
   });
 
   // Table search filtering
@@ -165,5 +202,179 @@ document.addEventListener("DOMContentLoaded", () => {
         manualClassifyBtn.innerHTML = originalHtml;
       }
     });
+  }
+
+  // Admin-only live crawl monitor (rendered only when #navCrawlingLink is present for Admin role)
+  const navCrawlingLink = document.getElementById("navCrawlingLink");
+  const navCrawlingBadge = document.getElementById("navCrawlingBadge");
+  if (navCrawlingLink) {
+    const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
+    let activeSource = null;
+    let fallbackPollTimer = null;
+    let latestJobSnapshot = null;
+    let initialSyncDone = false;
+    let initialActiveFlag = false;
+    const jobListeners = [];
+    const syncListeners = [];
+
+    const isActiveJob = (job) => {
+      if (!job) return false;
+      const normalized = String(job.status || "").toLowerCase();
+      const clsStatus = String(job.classification_status || "").toUpperCase();
+      if (clsStatus === "RUNNING") return true;
+      return Boolean(normalized) && !TERMINAL_STATUSES.has(normalized);
+    };
+
+    const updateSidebarCrawlState = (active, pct) => {
+      navCrawlingLink.classList.toggle("is-crawling", active);
+      if (!navCrawlingBadge) return;
+      if (active) {
+        const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+        navCrawlingBadge.textContent = `${clamped}%`;
+        navCrawlingBadge.classList.remove("d-none");
+      } else {
+        navCrawlingBadge.textContent = "";
+        navCrawlingBadge.classList.add("d-none");
+      }
+    };
+
+    const closeActiveTransport = () => {
+      if (activeSource) {
+        activeSource.close();
+        activeSource = null;
+      }
+      if (fallbackPollTimer) {
+        clearInterval(fallbackPollTimer);
+        fallbackPollTimer = null;
+      }
+    };
+
+    const emitJobUpdate = (job) => {
+      if (!job) return;
+      latestJobSnapshot = job;
+      const running = isActiveJob(job);
+      initialActiveFlag = running;
+      updateSidebarCrawlState(running, job.progress_pct);
+      jobListeners.forEach((fn) => {
+        try {
+          fn(job);
+        } catch (_err) {
+          // Ignore subscriber errors so other listeners continue receiving updates.
+        }
+      });
+      if (!running) {
+        closeActiveTransport();
+      }
+    };
+
+    const startFallbackPolling = (statusUrl) => {
+      if (!statusUrl) return;
+      closeActiveTransport();
+      const pollOnce = async () => {
+        try {
+          const resp = await fetch(statusUrl, {
+            method: "GET",
+            headers: { Accept: "application/json" },
+          });
+          if (!resp.ok) {
+            closeActiveTransport();
+            return;
+          }
+          const job = await resp.json();
+          emitJobUpdate(job);
+        } catch (_err) {
+          // Transient network failure; keep polling quietly until next tick.
+        }
+      };
+      pollOnce();
+      fallbackPollTimer = setInterval(pollOnce, 1000);
+    };
+
+    const connectJobStream = (jobId, eventsUrl, statusUrl) => {
+      const resolvedEventsUrl = eventsUrl || (jobId ? `/api/v1/crawl-jobs/${jobId}/events` : "");
+      const resolvedStatusUrl = statusUrl || (jobId ? `/api/v1/crawl-jobs/${jobId}` : "");
+      closeActiveTransport();
+      updateSidebarCrawlState(true, latestJobSnapshot?.id === jobId ? latestJobSnapshot.progress_pct : 0);
+
+      if (window.EventSource && resolvedEventsUrl) {
+        const es = new EventSource(resolvedEventsUrl);
+        activeSource = es;
+        es.onmessage = (event) => {
+          try {
+            const job = JSON.parse(event.data);
+            emitJobUpdate(job);
+          } catch (_err) {
+            // Ignore malformed keep-alive or partial payload.
+          }
+        };
+        es.onerror = () => {
+          if (activeSource === es) {
+            closeActiveTransport();
+            startFallbackPolling(resolvedStatusUrl);
+          }
+        };
+      } else if (resolvedStatusUrl) {
+        startFallbackPolling(resolvedStatusUrl);
+      }
+    };
+
+    window.addEventListener("pagehide", closeActiveTransport);
+
+    window.feCrawlMonitor = {
+      onInitialSync(fn) {
+        if (typeof fn !== "function") return;
+        if (initialSyncDone) {
+          fn({ active: initialActiveFlag, job: latestJobSnapshot });
+        } else {
+          syncListeners.push(fn);
+        }
+      },
+      onJobUpdate(fn) {
+        if (typeof fn === "function") {
+          jobListeners.push(fn);
+        }
+      },
+      connectJob: connectJobStream,
+      stop: closeActiveTransport,
+    };
+
+    fetch("/api/v1/crawl-jobs/active", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    })
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .then((payload) => {
+        initialSyncDone = true;
+        const isActive = Boolean(payload && payload.active && payload.job);
+        initialActiveFlag = isActive;
+        latestJobSnapshot = payload && payload.job ? payload.job : null;
+        updateSidebarCrawlState(isActive, latestJobSnapshot ? latestJobSnapshot.progress_pct : 0);
+
+        syncListeners.splice(0).forEach((fn) => {
+          try {
+            fn({ active: isActive, job: latestJobSnapshot, raw: payload });
+          } catch (_err) {
+            // Ignore listener exception.
+          }
+        });
+
+        if (isActive && latestJobSnapshot) {
+          connectJobStream(
+            latestJobSnapshot.id,
+            payload.events_url,
+            payload.status_url
+          );
+        }
+      })
+      .catch(() => {
+        initialSyncDone = true;
+        syncListeners.splice(0).forEach((fn) => {
+          try {
+            fn({ active: false, job: null });
+          } catch (_err) {
+            // Ignore listener exception.
+          }
+        });
+      });
   }
 });

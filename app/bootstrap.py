@@ -122,6 +122,8 @@ def configure_crawl_jobs(
     unit_of_work_factory: Callable[[], UnitOfWork],
     *,
     pipeline: ProcessingPipeline | None = None,
+    manage_news: ManageNews | None = None,
+    classify_news: ClassifyNews | None = None,
     enable_scheduler: bool | None = None,
 ) -> tuple[ManageCrawlJobs, CrawlJobWorker]:
     """Wire crawl job use cases and the single in-process background worker."""
@@ -138,6 +140,8 @@ def configure_crawl_jobs(
         uow_factory=unit_of_work_factory,
         pipeline=resolved_pipeline,
         manage_jobs=manage_crawl_jobs,
+        manage_news=manage_news,
+        classify_news=classify_news,
         enable_scheduler=(
             settings.environment != "test"
             if enable_scheduler is None

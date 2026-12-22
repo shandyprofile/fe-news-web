@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 import json
 from typing import Any
+import unicodedata
 
 from .contracts import (
     ClassificationCategoryInput,
@@ -18,14 +19,18 @@ from .contracts import (
 _FEATURED_CATEGORY_NAMES = {"tiêu điểm", "tieu diem"}
 
 
-def _find_featured_category_id(
+def find_featured_category_id(
     categories: Iterable[ClassificationCategoryInput],
 ) -> int | None:
-    """Return the ID of the 'Tiêu điểm' category if present."""
+    """Return the ID of the 'Tiêu điểm' category if present (Unicode NFC normalized)."""
     for item in categories:
-        if item.category.strip().casefold() in _FEATURED_CATEGORY_NAMES:
+        normalized = unicodedata.normalize("NFC", item.category or "").strip().casefold()
+        if normalized in _FEATURED_CATEGORY_NAMES:
             return item.id
     return None
+
+
+_find_featured_category_id = find_featured_category_id
 
 
 def prepare_news_for_prompt(
@@ -85,9 +90,9 @@ def build_classification_prompt(
         "2. category_id phải tồn tại trong danh sách category.\n"
         "3. confidence phải là số trong khoảng từ 0 đến 1.\n"
         "4. Chỉ trả về JSON hợp lệ theo format bên dưới. Không Markdown và không giải thích.\n"
-        '5. Nếu có category "Tiêu điểm", hãy ưu tiên xem xét và phân loại category "Tiêu điểm" trước: '
-        'chỉ đưa vào DUY NHẤT 1 tin nổi bật, quan trọng nhất có confidence cao nhất; '
-        'tất cả các tin còn lại bắt buộc phân loại vào các category khác.\n\n'
+        '5. Đặc biệt với category "Tiêu điểm": đây là mục đặc biệt chỉ chứa TỐI ĐA 1 tin duy nhất. '
+        'Hãy ưu tiên xét chọn "Tiêu điểm" trước và chỉ xếp tối đa 1 tin thực sự tiêu biểu, quan trọng nhất '
+        '(có confidence cao nhất) vào "Tiêu điểm"; tất cả các tin còn lại bắt buộc xếp vào các category khác.\n\n'
         '{"results":[{"id":1,"category_id":1,"confidence":0.95}]}'
     )
 

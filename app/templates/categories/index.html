@@ -26,6 +26,7 @@
         <tr>
           <th style="width:80px;">ID</th>
           <th style="width:220px;">Category</th>
+          <th style="width:120px;">Sort Order</th>
           <th>Description</th>
           <th style="width:220px;">Image</th>
           <th class="text-end" style="width:140px;">Action</th>
@@ -34,13 +35,21 @@
       <tbody>
         {% if category_list | length == 0 %}
           <tr>
-            <td colspan="5" class="text-center text-muted py-4">No categories found.</td>
+            <td colspan="6" class="text-center text-muted py-4">No categories found.</td>
           </tr>
         {% endif %}
         {% for category in category_list %}
+          {% set is_pinned = (category.id == 1 or (category.category | trim | lower) in ['tiêu điểm', 'tieu diem']) %}
           <tr>
             <td>{{ category.id }}</td>
             <td><span class="fw-semibold">{{ category.category }}</span></td>
+            <td>
+              {% if is_pinned %}
+                <span class="badge text-bg-secondary"><i class="bi bi-lock-fill me-1"></i>1</span>
+              {% else %}
+                {{ category.sort_order }}
+              {% endif %}
+            </td>
             <td>{{ category.description or "-" }}</td>
             <td>
               <img
@@ -53,15 +62,17 @@
             </td>
             <td class="text-end">
               <div class="btn-group btn-group-sm">
-                <a href="/categories-filter/edit/{{ category.id }}" class="btn btn-light" style="margin-right:10px;" title="Edit">
+                <a href="/categories-filter/edit/{{ category.id }}" class="btn btn-light" style="{{ '' if is_pinned else 'margin-right:10px;' }}" title="Edit">
                   <i class="bi bi-pencil"></i>
                 </a>
-                <form method="POST" action="/categories-filter/delete/{{ category.id }}" class="d-inline" onsubmit="return confirm('Delete this category?')">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button type="submit" class="btn btn-light text-danger" title="Delete">
-                    <i class="bi bi-trash"></i>
-                  </button>
-                </form>
+                {% if not is_pinned %}
+                  <form method="POST" action="/categories-filter/delete/{{ category.id }}" class="d-inline" onsubmit="return confirm('Delete this category?')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-light text-danger" title="Delete">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                {% endif %}
               </div>
             </td>
           </tr>

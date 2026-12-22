@@ -125,7 +125,7 @@ class NewsCategoryAssignment:
     """Category assignment pair produced by editorial or AI classification."""
 
     news_id: int
-    category_id: int
+    category_id: int | None
 
 
 @dataclass(frozen=True)

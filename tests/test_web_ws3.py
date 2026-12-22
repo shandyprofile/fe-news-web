@@ -333,3 +333,81 @@ def test_manual_news_update_escaping_and_newsletter_preview_vs_publish(
     assert save_setting.status_code == 303
     with uow:
         assert uow.settings.get("timeSchedule") == "07:30"
+
+
+def test_pinned_featured_category_sort_order_and_delete_protection(
+    ws3_client: tuple[TestClient, Settings],
+) -> None:
+    from app.application.ports.repositories import CategoryInput
+
+    client, _ = ws3_client
+    csrf = _login_form(client, "admin_user", "AdminPass!1")
+
+    uow = client.app.state.auth_unit_of_work_factory()
+    with uow:
+        c1 = uow.categories.create(
+            CategoryInput(category="Tiêu điểm", description="Featured", sort_order=1)
+        )
+        c2 = uow.categories.create(
+            CategoryInput(category="Tin tức", description="General", sort_order=2)
+        )
+        uow.commit()
+
+    # Index page hides delete button for Category 1 (Tiêu điểm), shows it for Category 2
+    list_html = client.get("/categories-filter/").text
+    assert f"/categories-filter/delete/{c1.id}" not in list_html
+    assert f"/categories-filter/delete/{c2.id}" in list_html
+
+    # Direct POST delete against Category 1 is refused
+    client.post(
+        f"/categories-filter/delete/{c1.id}",
+        data={"csrf_token": csrf},
+        follow_redirects=False,
+    )
+    with uow:
+        assert uow.categories.get_by_id(c1.id) is not None
+
+    # Edit page for Category 1 renders disabled Sort Order = 1; submitting sort_order=9 stays 1
+    edit1_html = client.get(f"/categories-filter/edit/{c1.id}").text
+    assert 'id="sortOrder"' in edit1_html and "disabled" in edit1_html
+    client.post(
+        f"/categories-filter/edit/{c1.id}",
+        data={
+            "csrf_token": csrf,
+            "category": "Tiêu điểm",
+            "description": "Updated desc",
+            "sort_order": "9",
+        },
+        follow_redirects=False,
+    )
+    with uow:
+        refreshed1 = uow.categories.get_by_id(c1.id)
+        assert refreshed1 is not None and refreshed1.sort_order == 1
+
+    # Non-featured categories reject sort_order < 2 on edit and enforce >= 2 on create/reorder
+    bad_edit2 = client.post(
+        f"/categories-filter/edit/{c2.id}",
+        data={
+            "csrf_token": csrf,
+            "category": "Tin tức",
+            "description": "General",
+            "sort_order": "1",
+        },
+    )
+    assert bad_edit2.status_code == 422
+
+    client.post(
+        "/categories-filter/reorder",
+        json={
+            "categories": [
+                {"id": c2.id, "sort_order": 1},
+                {"id": c1.id, "sort_order": 2},
+            ]
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    with uow:
+        r1 = uow.categories.get_by_id(c1.id)
+        r2 = uow.categories.get_by_id(c2.id)
+        assert r1 is not None and r1.sort_order == 1
+        assert r2 is not None and r2.sort_order >= 2

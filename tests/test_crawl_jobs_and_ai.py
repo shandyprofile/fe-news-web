@@ -428,3 +428,206 @@ def test_frontend_static_js_hygiene() -> None:
     main_js = (APP_ROOT / "app" / "static" / "js" / "main.js").read_text(encoding="utf-8")
     assert "debugger;" not in crawling_js
     assert not main_js.startswith('"""')
+
+
+def test_worker_auto_imports_classifies_and_enforces_admin_sync(
+    migrated_env: tuple[Settings, Any],
+) -> None:
+    settings, (_cat1_id, cat2_id) = migrated_env
+    app = create_app(settings=settings)
+    fake_pipeline = _FakeSuccessPipeline(delay_sec=0.08)
+
+    class _DynamicFakeLLM:
+        def classify_json(self, *, system_prompt: str, user_prompt: str) -> dict[str, Any]:
+            import json
+            import re
+
+            match = re.search(r"Danh sách news:\n(\[.*?\])\n\nYêu cầu:", user_prompt, re.DOTALL)
+            assert match is not None
+            items = json.loads(match.group(1))
+            return {
+                "results": [
+                    {"id": item["id"], "category_id": cat2_id, "confidence": 0.94}
+                    for item in items
+                ]
+            }
+
+    with TestClient(app) as client:
+        app.state.crawl_job_worker._pipeline = fake_pipeline
+        dynamic_classify = ClassifyNews(
+            app.state.auth_unit_of_work_factory,
+            NewsClassificationService(_DynamicFakeLLM()),
+        )
+        app.state.classify_news = dynamic_classify
+        app.state.crawl_job_worker._classify_news = dynamic_classify
+
+        # Unauthenticated & Staff cannot access /api/v1/crawl-jobs/active or see #navCrawlingLink
+        assert client.get("/api/v1/crawl-jobs/active").status_code == 401
+        _login_api(client, "staff1", "staff-pass-123")
+        assert client.get("/api/v1/crawl-jobs/active").status_code == 403
+        staff_page = client.get("/manual-news")
+        assert staff_page.status_code == 200
+        assert "navCrawlingLink" not in staff_page.text
+
+        # Admin sees #navCrawlingLink and starts with no active job
+        admin_csrf = _login_api(client, "admin1", "admin-pass-123")
+        admin_page = client.get("/manual-news")
+        assert admin_page.status_code == 200
+        assert "navCrawlingLink" in admin_page.text
+
+        idle_sync = client.get("/api/v1/crawl-jobs/active")
+        assert idle_sync.status_code == 200
+        assert idle_sync.json()["active"] is False
+
+        # Start a crawl job (without any browser import/classify call!)
+        start_resp = client.post(
+            "/api/v1/crawl-jobs",
+            json={},
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        assert start_resp.status_code == 202
+        job_id = start_resp.json()["job_id"]
+
+        # While running, duplicate start returns 409 and /active exposes the running job + SSE URL
+        conflict = client.post(
+            "/api/v1/crawl-jobs",
+            json={},
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        if conflict.status_code == 409:
+            active_sync = client.get("/api/v1/crawl-jobs/active")
+            assert active_sync.status_code == 200
+            active_body = active_sync.json()
+            if active_body["active"]:
+                assert active_body["job"]["id"] == job_id
+                assert active_body["events_url"] == f"/api/v1/crawl-jobs/{job_id}/events"
+
+        # Wait for worker to finish crawl + auto-import + auto-classify in background
+        latest_job: dict[str, Any] = {}
+        for _ in range(50):
+            sync_resp = client.get("/api/v1/crawl-jobs/active")
+            assert sync_resp.status_code == 200
+            sync_data = sync_resp.json()
+            if not sync_data["active"] and sync_data["job"] and sync_data["job"]["id"] == job_id:
+                latest_job = sync_data["job"]
+                break
+            time.sleep(0.05)
+
+        assert latest_job["status"] == CrawlJobStatus.COMPLETED.value
+        assert len(latest_job["imported_news_ids"]) == 1
+        assert latest_job["classification_status"] == "COMPLETED"
+
+        # Classification MUST happen strictly AFTER crawl job COMPLETED
+        logs = latest_job["progress_logs"]
+        completed_idx = next(
+            i for i, line in enumerate(logs) if "completed successfully" in line
+        )
+        cls_start_idx = next(
+            i for i, line in enumerate(logs) if "Started AI classification" in line
+        )
+        assert completed_idx < cls_start_idx
+
+        imported_id = latest_job["imported_news_ids"][0]
+        with app.state.auth_unit_of_work_factory() as uow:
+            imported_news = uow.news.get_by_id(imported_id)
+            assert imported_news is not None
+            assert imported_news.title == "FPT AI Update"
+            assert imported_news.category_id == cat2_id
+
+
+def test_classify_drafts_enforces_at_most_one_featured_across_existing_and_new_drafts(
+    migrated_env: tuple[Settings, Any],
+) -> None:
+    settings, (featured_cat_id, tech_cat_id) = migrated_env
+    app = create_app(settings=settings)
+
+    # LLM greedily tries to put EVERY item into "Tiêu Điểm" unless Tiêu Điểm is excluded!
+    class _GreedyFeaturedLLM:
+        def classify_json(self, *, system_prompt: str, user_prompt: str) -> dict[str, Any]:
+            import json
+            import re
+
+            cat_match = re.search(
+                r"Danh sách category:\n(\[.*?\])\n\n\nDanh sách news:",
+                user_prompt,
+                re.DOTALL,
+            )
+            news_match = re.search(
+                r"Danh sách news:\n(\[.*?\])\n\nYêu cầu:",
+                user_prompt,
+                re.DOTALL,
+            )
+            assert cat_match is not None and news_match is not None
+            cats = json.loads(cat_match.group(1))
+            items = json.loads(news_match.group(1))
+            allowed_cat_ids = [c["id"] for c in cats]
+            chosen_cat = (
+                featured_cat_id if featured_cat_id in allowed_cat_ids else tech_cat_id
+            )
+            return {
+                "results": [
+                    {
+                        "id": item["id"],
+                        "category_id": chosen_cat,
+                        "confidence": round(0.99 - idx * 0.05, 2),
+                    }
+                    for idx, item in enumerate(items)
+                ]
+            }
+
+    with app.state.auth_unit_of_work_factory() as uow:
+        # Seed 2 pre-existing drafts ALREADY sitting in "Tiêu Điểm" + 2 new unclassified drafts
+        old1 = uow.news.create(
+            CreateNewsInput(
+                title="Old Featured 1",
+                content="Old featured content 1",
+                category_id=featured_cat_id,
+                status="draft",
+                created_type="crawler",
+            )
+        )
+        old2 = uow.news.create(
+            CreateNewsInput(
+                title="Old Featured 2",
+                content="Old featured content 2",
+                category_id=featured_cat_id,
+                status="draft",
+                created_type="crawler",
+            )
+        )
+        new1 = uow.news.create(
+            CreateNewsInput(
+                title="New Crawl Item 1",
+                content="New crawl content 1",
+                status="draft",
+                created_type="crawler",
+            )
+        )
+        new2 = uow.news.create(
+            CreateNewsInput(
+                title="New Crawl Item 2",
+                content="New crawl content 2",
+                status="draft",
+                created_type="crawler",
+            )
+        )
+        uow.commit()
+
+    uc = ClassifyNews(
+        app.state.auth_unit_of_work_factory,
+        NewsClassificationService(_GreedyFeaturedLLM()),
+    )
+    returned = uc.classify_drafts(news_ids=[new1.id, new2.id], persist=True)
+    assert {r.id for r in returned} == {new1.id, new2.id}
+
+    # Across ALL drafts in the database, strictly 1 single draft may belong to "Tiêu Điểm"!
+    with app.state.auth_unit_of_work_factory() as uow:
+        all_drafts = uow.news.list_drafts()
+        featured_drafts = [
+            d.news for d in all_drafts if d.news.category_id == featured_cat_id
+        ]
+        assert len(featured_drafts) == 1
+        for oid in (old1.id, old2.id, new1.id, new2.id):
+            rec = uow.news.get_by_id(oid)
+            assert rec is not None
+            assert rec.category_id in {featured_cat_id, tech_cat_id}

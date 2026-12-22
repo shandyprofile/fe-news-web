@@ -67,6 +67,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     manage_crawl_jobs, crawl_job_worker = configure_crawl_jobs(
         app_settings,
         unit_of_work_factory,
+        manage_news=manage_news,
+        classify_news=classify_news,
     )
     templates = Jinja2Templates(directory=str(TEMPLATE_DIRECTORY))
     templates.env.autoescape = True

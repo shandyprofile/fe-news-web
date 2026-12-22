@@ -157,7 +157,7 @@ class ManageNews:
         self,
         payloads: Sequence[CreateNewsInput],
         *,
-        created_by: int,
+        created_by: int | None = None,
     ) -> CrawlerImportResult:
         """Filter duplicates and atomically create the remaining crawler drafts.
 
