@@ -42,12 +42,15 @@
       </div>
 
       <div class="panel-body">
+
+
         <div id="newsletterTemplate">
           <table width="760" cellspacing="0" cellpadding="0" border="0"
             style="width:760px; margin:0 auto; background:#eef5e6; font-family:Arial,sans-serif;">
             <tr>
               <td colspan="2" class="p-0">
-                <img src="/images/categories/banner.png" width="760" style="display:block; width:100%;"
+                <img id="newsletterBannerImg" src="/images/categories/banner.png"
+                  data-default-src="/images/categories/banner.png" width="760" style="display:block; width:100%;"
                   alt="FE News Banner">
               </td>
             </tr>
@@ -135,12 +138,47 @@
             {% endif %}
 
             <tr>
+              <td colspan="2" class="p-2">
+                <span style="float: right; font-style: italic; font-weight: bold;">Nội dung sử dụng AI</span>
+              </td>
+            </tr>
+            <tr>
               <td colspan="2" class="p-0">
-                <img src="/images/categories/footer.png" width="760" style="display:block; width:100%;"
+                <img id="newsletterFooterImg" src="/images/categories/footer.png"
+                  data-default-src="/images/categories/footer.png" width="760" style="display:block; width:100%;"
                   alt="FE News Footer">
               </td>
             </tr>
           </table>
+        </div>
+
+        <div class="border rounded p-3 mb-3 bg-light">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+              <label for="uploadTempBanner" class="form-label small fw-semibold mb-1">
+                <i class="bi bi-image me-1"></i>Temporary Banner (Header - <code>FE News Banner</code>)
+              </label>
+              <input type="file" class="form-control form-control-sm" id="uploadTempBanner"
+                accept="image/png,image/jpeg,image/webp">
+            </div>
+            <div class="col-md-5">
+              <label for="uploadTempFooter" class="form-label small fw-semibold mb-1">
+                <i class="bi bi-image me-1"></i>Temporary Footer (<code>FE News Footer</code>)
+              </label>
+              <input type="file" class="form-control form-control-sm" id="uploadTempFooter"
+                accept="image/png,image/jpeg,image/webp">
+            </div>
+            <div class="col-md-2 d-grid">
+              <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btnResetTempImages">
+                <i class="bi bi-arrow-counterclockwise"></i>
+                Reset Default
+              </button>
+            </div>
+          </div>
+          <div id="tempImageFeedback" class="small text-muted mt-2">
+            Optional: Upload temporary Header/Footer images (JPEG, PNG, WEBP &le; 10 MB) for this export session without
+            changing the default template.
+          </div>
         </div>
       </div>
     </div>
@@ -150,15 +188,101 @@
 
 {% block scripts %}
 <script>
-  $("#btnCopyTemplate").on("click", async function () {
-    const html = ($("#scriptText").val() || "") + ($("#newsletterTemplate").html() || "");
-    if (navigator.clipboard && window.ClipboardItem) {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/html": new Blob([html], { type: "text/html" }),
-        }),
-      ]);
+  (function () {
+    const feedbackEl = $("#tempImageFeedback");
+    const resetBtn = $("#btnResetTempImages");
+    const defaultNote =
+      "Optional: Upload temporary Header/Footer images (JPEG, PNG, WEBP <= 10 MB) for this export session without changing the default template.";
+
+    function setFeedback(message, isError) {
+      feedbackEl
+        .text(message)
+        .toggleClass("text-danger", Boolean(isError))
+        .toggleClass("text-success", !isError && message !== defaultNote)
+        .toggleClass("text-muted", !isError && message === defaultNote);
     }
-  });
+
+    function syncResetButtonVisibility() {
+      const bannerEl = $("#newsletterBannerImg");
+      const footerEl = $("#newsletterFooterImg");
+      const isCustom =
+        bannerEl.attr("src") !== bannerEl.attr("data-default-src") ||
+        footerEl.attr("src") !== footerEl.attr("data-default-src");
+      resetBtn.toggleClass("d-none", !isCustom);
+    }
+
+    function handleTempUpload(inputEl, targetImgSelector, labelText) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+
+      const formData = new FormData();
+      formData.append("image", file);
+      setFeedback(`Uploading temporary ${labelText}...`, false);
+      $(inputEl).prop("disabled", true);
+
+      $.ajax({
+        url: "/fe-news/upload-template-image",
+        method: "POST",
+        data: formData,
+        processData: false,
+        contentType: false,
+        headers: {
+          "X-CSRF-Token": typeof getCsrfToken === "function" ? getCsrfToken() : "",
+        },
+        success(res) {
+          if (res && res.image_url) {
+            $(targetImgSelector).attr("src", res.image_url);
+            syncResetButtonVisibility();
+            setFeedback(`Applied temporary ${labelText}. Click "Copy Template" to export.`, false);
+          }
+        },
+        error(xhr) {
+          inputEl.value = "";
+          const errMsg =
+            xhr.responseJSON?.error?.message ||
+            xhr.responseJSON?.error ||
+            `Failed to upload ${labelText}.`;
+          setFeedback(errMsg, true);
+        },
+        complete() {
+          $(inputEl).prop("disabled", false);
+        },
+      });
+    }
+
+    $("#uploadTempBanner").on("change", function () {
+      handleTempUpload(this, "#newsletterBannerImg", "FE News Banner");
+    });
+
+    $("#uploadTempFooter").on("change", function () {
+      handleTempUpload(this, "#newsletterFooterImg", "FE News Footer");
+    });
+
+    resetBtn.on("click", function () {
+      const bannerEl = $("#newsletterBannerImg");
+      const footerEl = $("#newsletterFooterImg");
+      bannerEl.attr("src", bannerEl.attr("data-default-src"));
+      footerEl.attr("src", footerEl.attr("data-default-src"));
+      $("#uploadTempBanner").val("");
+      $("#uploadTempFooter").val("");
+      syncResetButtonVisibility();
+      setFeedback(defaultNote, false);
+    });
+
+    $("#btnCopyTemplate").on("click", async function () {
+      const btn = $(this);
+      const originalHtml = btn.html();
+      const html = ($("#scriptText").val() || "") + ($("#newsletterTemplate").html() || "");
+      if (navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([html], { type: "text/html" }),
+          }),
+        ]);
+        btn.html('<i class="bi bi-check2"></i> Copied!');
+        setTimeout(() => btn.html(originalHtml), 1500);
+      }
+    });
+  })();
 </script>
 {% endblock %}

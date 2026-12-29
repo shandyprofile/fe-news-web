@@ -411,3 +411,70 @@ def test_pinned_featured_category_sort_order_and_delete_protection(
         r2 = uow.categories.get_by_id(c2.id)
         assert r1 is not None and r1.sort_order == 1
         assert r2 is not None and r2.sort_order >= 2
+
+
+def test_newsletter_template_temporary_banner_footer_upload(
+    ws3_client: tuple[TestClient, Settings],
+) -> None:
+    import io
+    from PIL import Image
+
+    client, _ = ws3_client
+    buf = io.BytesIO()
+    Image.new("RGB", (760, 180), color=(240, 112, 34)).save(buf, format="PNG")
+    valid_png = buf.getvalue()
+
+    # Staff cannot upload temporary newsletter banner/footer
+    staff_csrf = _login_form(client, "staff_user", "StaffPass!1")
+    staff_upload = client.post(
+        "/fe-news/upload-template-image",
+        files={"image": ("banner.png", valid_png, "image/png")},
+        headers={"X-CSRF-Token": staff_csrf},
+        follow_redirects=False,
+    )
+    assert staff_upload.status_code in {303, 403}
+
+    # Admin without CSRF is rejected
+    admin_csrf = _login_form(client, "admin_user", "AdminPass!1")
+    no_csrf = client.post(
+        "/fe-news/upload-template-image",
+        files={"image": ("banner.png", valid_png, "image/png")},
+    )
+    assert no_csrf.status_code == 403
+
+    # Corrupted image bytes return 400
+    bad_upload = client.post(
+        "/fe-news/upload-template-image",
+        files={"image": ("fake.png", b"not-an-image", "image/png")},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert bad_upload.status_code == 400
+
+    # Valid temporary banner upload succeeds and is served under /images/newsletters/...
+    ok_upload = client.post(
+        "/fe-news/upload-template-image",
+        files={"image": ("special-banner.png", valid_png, "image/png")},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert ok_upload.status_code == 200
+    temp_url = ok_upload.json()["image_url"]
+    assert temp_url.startswith("/images/newsletters/")
+
+    served = client.get(temp_url)
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "image/png"
+
+    # Newsletter preview renders temporary upload controls alongside default Banner & Footer
+    created_nl = client.post(
+        "/fe-news/create-by-news-list",
+        json={"newsList": []},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    nl_id = created_nl.json()["newsletter_id"]
+    preview_html = client.get(f"/fe-news/get-template/{nl_id}").text
+    assert 'id="uploadTempBanner"' in preview_html
+    assert 'id="uploadTempFooter"' in preview_html
+    assert 'id="newsletterBannerImg"' in preview_html
+    assert 'alt="FE News Banner"' in preview_html
+    assert 'id="newsletterFooterImg"' in preview_html
+    assert 'alt="FE News Footer"' in preview_html

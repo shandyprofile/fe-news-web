@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image, UnidentifiedImageError
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-_ALLOWED_SUBFOLDERS = frozenset({"categories", "news"})
+_ALLOWED_SUBFOLDERS = frozenset({"categories", "news", "newsletters"})
 _FORMAT_TO_EXT = {
     "JPEG": ".jpg",
     "PNG": ".png",

@@ -266,6 +266,27 @@ def fe_news_publish_newsletter(
     return RedirectResponse(url=f"/fe-news/get-template/{newsletter_id}", status_code=303)
 
 
+@router.post("/upload-template-image")
+async def fe_news_upload_template_image(
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+    image: UploadFile = File(...),
+) -> JSONResponse:
+    """Upload a temporary banner or footer image for newsletter preview/export."""
+    verify_csrf_token(request, principal)
+    raw_bytes = await image.read()
+    try:
+        image_url = save_uploaded_image(
+            raw_bytes,
+            upload_dir=request.app.state.settings.upload_dir,
+            subfolder="newsletters",
+            max_dimension=1600,
+        )
+    except InvalidImageUpload as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"image_url": image_url})
+
+
 @router.post("/newsletter-delete/{newsletter_id}", response_class=RedirectResponse)
 def fe_news_delete_newsletter(
     newsletter_id: int,
