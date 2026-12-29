@@ -4,6 +4,20 @@
   let currentJobId = null;
   const processedFallbackJobs = new Set();
 
+  const ERROR_LOG_RE = /\[ERROR-(?:MANUAL|SCHEDULE)\]/;
+  const WARN_LOG_RE = /\[WARN-(?:MANUAL|SCHEDULE)\]/;
+
+  function resolveLogLineClass(line) {
+    const text = String(line || "");
+    if (ERROR_LOG_RE.test(text)) {
+      return "crawl-log-line crawl-log-error";
+    }
+    if (WARN_LOG_RE.test(text)) {
+      return "crawl-log-line crawl-log-warn";
+    }
+    return "crawl-log-line crawl-log-info";
+  }
+
   function updateProgressBar(percentage) {
     const progressBar = document.getElementById("crawlProgress");
     if (!progressBar) return;
@@ -18,7 +32,8 @@
     const logs = $("#crawlLogs");
     logs.empty();
     for (let i = 0; i < logMessages.length; i += 1) {
-      logs.append($("<div>").text(logMessages[i]));
+      const msg = logMessages[i];
+      logs.append($("<div>").addClass(resolveLogLineClass(msg)).text(msg));
     }
     if (logs[0]) {
       logs.scrollTop(logs[0].scrollHeight);
@@ -29,37 +44,69 @@
     $("#btnCrawling").prop("disabled", isDisabled).html(buttonHtml);
   }
 
+  function updateStopButton(visible, isStopping) {
+    const stopBtn = $("#btnStopCrawling");
+    if (!stopBtn.length) return;
+    if (!visible) {
+      stopBtn
+        .addClass("d-none")
+        .prop("disabled", false)
+        .html('<i class="bi bi-stop-circle"></i> Stop Crawling');
+      return;
+    }
+    stopBtn.removeClass("d-none").prop("disabled", Boolean(isStopping));
+    if (isStopping) {
+      stopBtn.html('<span class="spinner-border spinner-border-sm me-1"></span> Stopping...');
+    } else {
+      stopBtn.html('<i class="bi bi-stop-circle"></i> Stop Crawling');
+    }
+  }
+
   function statusWaiting() {
     updateProgressBar(0);
-    $("#crawlProgress").removeClass("bg-success bg-danger");
+    updateStopButton(false, false);
+    $("#crawlProgress").removeClass("bg-success bg-danger bg-warning");
     $("#crawlStatus").text("Waiting to start...");
     $("#crawlLogs").empty();
   }
 
   function statusInProgress(stepLabel) {
+    const isStopping = String(stepLabel || "").toLowerCase() === "stopping";
     updateCrawlingButton(
       true,
       '<span class="spinner-border spinner-border-sm me-1"></span> Crawling in progress...'
     );
+    updateStopButton(true, isStopping);
     $("#crawlProgress")
       .addClass("progress-bar-animated progress-bar-striped")
-      .removeClass("bg-success bg-danger");
+      .removeClass("bg-success bg-danger bg-warning");
     const suffix = stepLabel ? ` (${stepLabel})` : "";
     $("#crawlStatus").text(`Crawling in progress${suffix}...`);
   }
 
   function statusCompleted(message) {
     updateCrawlingButton(false, '<i class="bi bi-robot"></i> Start Crawling');
+    updateStopButton(false, false);
     $("#crawlProgress")
-      .removeClass("progress-bar-animated progress-bar-striped bg-danger")
+      .removeClass("progress-bar-animated progress-bar-striped bg-danger bg-warning")
       .addClass("bg-success");
     $("#crawlStatus").text(message || "Crawling completed.");
   }
 
+  function statusCancelled(message) {
+    updateCrawlingButton(false, '<i class="bi bi-robot"></i> Start Crawling');
+    updateStopButton(false, false);
+    $("#crawlProgress")
+      .removeClass("progress-bar-animated progress-bar-striped bg-success bg-danger")
+      .addClass("bg-warning");
+    $("#crawlStatus").text(message || "Crawling stopped by administrator.");
+  }
+
   function statusFailed(message) {
     updateCrawlingButton(false, '<i class="bi bi-robot"></i> Start Crawling');
+    updateStopButton(false, false);
     $("#crawlProgress")
-      .removeClass("progress-bar-animated progress-bar-striped bg-success")
+      .removeClass("progress-bar-animated progress-bar-striped bg-success bg-warning")
       .addClass("bg-danger");
     $("#crawlStatus").text(message || "Crawling failed.");
   }
@@ -139,8 +186,9 @@
           true,
           '<span class="spinner-border spinner-border-sm me-1"></span> Classifying...'
         );
+        updateStopButton(true, false);
         $("#crawlProgress")
-          .removeClass("bg-danger")
+          .removeClass("bg-danger bg-warning")
           .addClass("bg-success progress-bar-animated progress-bar-striped");
         $("#crawlStatus").text("Crawling completed (100%). Classifying articles with AI...");
         return;
@@ -164,8 +212,11 @@
         processedFallbackJobs.add(job.id);
         importResults(job.result, job.id);
       }
-    } else if (normalized === "failed" || normalized === "cancelled") {
-      statusFailed(job.error_message || `Crawling ${normalized}.`);
+    } else if (normalized === "cancelled") {
+      statusCancelled(job.error_message || "Crawling stopped by administrator.");
+    } else if (normalized === "failed") {
+      const codePrefix = job.error_code ? `[${job.error_code}] ` : "";
+      statusFailed(job.error_message ? `${codePrefix}${job.error_message}` : "Crawling failed.");
     } else if (normalized) {
       statusInProgress(job.current_step || normalized);
     }
@@ -344,6 +395,49 @@
             ? `Request failed (HTTP ${xhr.status}).`
             : "Network error while contacting server.");
         $("#crawlStatus").text(msg);
+      },
+    });
+  });
+  $("#btnStopCrawling").on("click", function () {
+    updateStopButton(true, true);
+    $("#crawlStatus").text("Stopping crawling process...");
+    $.ajax({
+      url: "/api/v1/crawl-jobs/stop",
+      method: "POST",
+      contentType: "application/json",
+      headers: {
+        "X-CSRF-Token": typeof getCsrfToken === "function" ? getCsrfToken() : "",
+      },
+      data: JSON.stringify(currentJobId ? { job_id: currentJobId } : {}),
+      success(job) {
+        if (job) {
+          applyJobSnapshot(job);
+          if (window.feCrawlMonitor && typeof window.feCrawlMonitor.notifyJobSnapshot === "function") {
+            window.feCrawlMonitor.notifyJobSnapshot(job);
+          }
+        }
+      },
+      error(xhr) {
+        if (xhr.status === 404) {
+          $.ajax({
+            url: "/api/v1/crawl-jobs/active",
+            method: "GET",
+            dataType: "json",
+            success(payload) {
+              if (payload && payload.job) {
+                applyJobSnapshot(payload.job);
+              } else {
+                updateStopButton(false, false);
+              }
+            },
+          });
+          return;
+        }
+        updateStopButton(true, false);
+        const errMsg =
+          xhr.responseJSON?.error?.message ||
+          (xhr.status ? `Failed to stop crawl job (HTTP ${xhr.status}).` : "Network error while stopping crawl job.");
+        $("#crawlStatus").text(errMsg);
       },
     });
   });

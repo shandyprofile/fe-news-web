@@ -15,7 +15,7 @@ WORKDIR /app
 
 RUN groupadd --system appuser \
     && useradd --system --gid appuser --home-dir /app appuser \
-    && mkdir -p /app/data /app/uploads \
+    && mkdir -p /app/data /app/uploads /app/logs \
     && chown -R appuser:appuser /app
 
 COPY pyproject.toml uv.lock ./

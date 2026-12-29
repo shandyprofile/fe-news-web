@@ -14,6 +14,7 @@ services:
       DATABASE_CREATE_IF_MISSING: ${DATABASE_CREATE_IF_MISSING:-false}
       UPLOAD_DIR: /app/uploads
       CRAWL_JOBS_DIR: /app/data/jobs
+      CRAWL_LOGS_DIR: /app/logs
       SEEN_CACHE_PATH: /app/data/cache/seen_links.db
       CRAWL_CONFIG_DIR: /app/config
       CRAWL_JOB_TIMEOUT_SECONDS: ${CRAWL_JOB_TIMEOUT_SECONDS:-600.0}
@@ -31,6 +32,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./uploads:/app/uploads
+      - ./logs:/app/logs
     healthcheck:
       test:
         - CMD
@@ -53,3 +55,4 @@ services:
       DATABASE_URL: sqlite:////tmp/foundation-tests.db
       DATABASE_CREATE_IF_MISSING: "true"
       UPLOAD_DIR: /tmp/foundation-uploads
+      CRAWL_LOGS_DIR: /tmp/foundation-logs

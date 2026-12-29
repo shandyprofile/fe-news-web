@@ -14,13 +14,21 @@ from app.ai.contracts import (
     LLMRequestError,
     LLMTimeoutError,
 )
+from app.ai.crawl_errors import (
+    OpenAICallError,
+    format_crawl_log,
+    is_formatted_crawl_log,
+    redact_secrets,
+)
 from app.config import Settings
 from app.infrastructure.ai.crawl_pipeline import (
     InternalCrawlPipeline,
     _parse_summary_text,
 )
 from app.infrastructure.ai.openai_client import OpenAIChatClient
+from app.infrastructure.crawling.cost_tracker import CostTracker
 from app.infrastructure.crawling.engine import compute_window, extract_json, run_crawl_engine
+from app.infrastructure.crawling.oai import run_oai_interleaved
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 
@@ -298,3 +306,135 @@ def test_settings_and_no_legacy_runtime_references() -> None:
         content = path.read_text(encoding="utf-8")
         for token in forbidden:
             assert token not in content, f"Unexpected legacy reference {token!r} in {path}"
+
+
+def test_standardized_crawl_log_redaction_and_openai_error_taxonomy(tmp_path: Path) -> None:
+    # 1. Secret redaction & exact UI log format
+    clean, was_red = redact_secrets("Incorrect API key provided: sk-proj-AbCdEf1234567890secret.")
+    assert was_red is True
+    assert "sk-proj-" not in clean
+    assert "[REDACTED]" in clean
+
+    line = format_crawl_log(
+        level="WARN",
+        trigger="manual",
+        code="OAI-003",
+        message="OpenAI rate limited (HTTP 429), retrying in 3.0s",
+        model="gpt-4o-mini",
+        attempt="1/5",
+    )
+    assert is_formatted_crawl_log(line)
+    assert "[WARN-MANUAL] [OAI-003]" in line
+    assert "model=gpt-4o-mini attempt=1/5" in line
+
+    # 2. SEC-004 unsafe image path blocking
+    sec_drops: list[str] = []
+    unsafe_parsed = _parse_summary_text(
+        "Title: Security Test\nURL: https://example.edu.vn/sec\n\nBody.\n\nImages:\n- file:///etc/passwd\n- ../../../etc/hosts\n",
+        job_dir=tmp_path / "jobs" / "j1",
+        upload_dir=tmp_path / "uploads",
+        job_id="j1",
+        on_security_drop=sec_drops.append,
+    )
+    assert unsafe_parsed["images"] == []
+    assert len(sec_drops) == 2
+
+    # 3. OAI-002 insufficient_quota fails immediately without retries & redacts leaked key
+    class _MockResp:
+        def __init__(self, status_code: int, payload: dict) -> None:
+            self.status_code = status_code
+            self._payload = payload
+            self.headers: dict[str, str] = {}
+            self.text = json.dumps(payload)
+
+        def json(self) -> dict:
+            return self._payload
+
+    quota_resp = _MockResp(
+        429,
+        {
+            "error": {
+                "message": "You exceeded your current quota for key sk-secretKeyValue123456",
+                "type": "insufficient_quota",
+                "code": "insufficient_quota",
+            }
+        },
+    )
+    logged_events: list[tuple[str, str, str]] = []
+    with patch("app.infrastructure.crawling.oai.requests.post", return_value=quota_resp) as mock_post:
+        with pytest.raises(OpenAICallError) as exc_info:
+            run_oai_interleaved(
+                messages="Summarize",
+                system="sys",
+                llm="gpt-4o-mini",
+                api_key="sk-test",
+                event_logger=lambda lvl, code, msg, **_ctx: logged_events.append((lvl, code, msg)),
+            )
+    assert mock_post.call_count == 1
+    assert exc_info.value.code == "OAI-002"
+    assert exc_info.value.fatal is True
+    assert "sk-secretKeyValue" not in str(exc_info.value)
+    assert any(code == "SEC-003" for _, code, _ in logged_events)
+
+    # 4. SEC-001 CostTracker hard budget cap aborts with fatal SEC-001
+    ok_resp = _MockResp(
+        200,
+        {
+            "choices": [{"finish_reason": "stop", "message": {"content": '{"Title":"T","Body":"B"}'}}],
+            "usage": {"prompt_tokens": 50_000, "completion_tokens": 50_000, "total_tokens": 100_000},
+        },
+    )
+    tiny_tracker = CostTracker(
+        log_path=tmp_path / "cost_log.json",
+        max_cost_usd=0.001,
+        model="gpt-4o-mini",
+    )
+    with patch("app.infrastructure.crawling.oai.requests.post", return_value=ok_resp):
+        with pytest.raises(OpenAICallError) as budget_exc:
+            run_oai_interleaved(
+                messages="Summarize",
+                system="sys",
+                llm="gpt-4o-mini",
+                api_key="sk-test",
+                cost_tracker=tiny_tracker,
+            )
+    assert budget_exc.value.code == "SEC-001"
+    assert budget_exc.value.fatal is True
+
+    # 5. OUT-001 invalid JSON from OpenAI skips article instead of saving "Summary unavailable"
+    events: list[str] = []
+    pipeline = InternalCrawlPipeline(
+        config_dir=APP_ROOT / "config",
+        jobs_dir=tmp_path / "jobs",
+        seen_cache_path=tmp_path / "cache" / "seen.db",
+        upload_dir=tmp_path / "uploads",
+        openai_api_key="sk-test",
+        llm_model="gpt-4o-mini",
+        engine_fn=run_crawl_engine,
+    )
+    fake_rss = [
+        {"title": "Bad Article", "url": "https://fpt.edu.vn/bad", "description": "<p>Bad</p>"},
+        {"title": "Good Article", "url": "https://fpt.edu.vn/good", "description": "<p>Good</p>"},
+    ]
+    with (
+        patch("app.infrastructure.crawling.engine.fetch_rss_feed", return_value=fake_rss),
+        patch(
+            "app.infrastructure.crawling.engine.run_oai_interleaved",
+            side_effect=[
+                ("NOT VALID JSON AT ALL", 15),
+                ('{"Title": "Valid FPT News", "Body": "Clean summarized body."}', 30),
+            ],
+        ),
+    ):
+        res = pipeline.run_pipeline(
+            [{"type": "rss", "url": "https://fpt.edu.vn/rss"}],
+            job_id="skip-bad-json",
+            progress_callback=lambda msg, _step, _pct: events.append(msg),
+        )
+
+    assert res["num_files"] == 1
+    saved_items = res["data"]["fpt.edu.vn"]
+    assert len(saved_items) == 1
+    assert saved_items[0]["title"] == "Valid FPT News"
+    assert "Summary unavailable" not in saved_items[0]["content"]
+    assert any("[WARN-MANUAL] [OUT-001]" in line for line in events)

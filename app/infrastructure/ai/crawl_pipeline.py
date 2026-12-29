@@ -3,19 +3,24 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import inspect
 import json
 import logging
 import os
 from pathlib import Path
 import shutil
+import threading
 from typing import Any
 from urllib.parse import urlparse
 
 from app.ai.contracts import CrawlPipelineError, ProgressCallback
+from app.ai.crawl_errors import CrawlCancelledError, format_crawl_log
 from app.business.news.url_normalization import normalize_source_url
 from app.infrastructure.crawling.engine import run_crawl_engine
 
 logger = logging.getLogger(__name__)
+
+_UNSAFE_IMAGE_SCHEMES = ("file:", "javascript:", "vbscript:")
 
 
 def _resolve_image_reference(
@@ -24,9 +29,16 @@ def _resolve_image_reference(
     job_dir: Path | None,
     upload_dir: Path | None,
     job_id: str | None,
+    on_security_drop: Callable[[str], None] | None = None,
 ) -> str | None:
     cleaned = raw_ref.strip()
     if not cleaned or cleaned.lower() in {"(none)", "none"}:
+        return None
+    lowered = cleaned.lower()
+    if lowered.startswith(_UNSAFE_IMAGE_SCHEMES):
+        logger.warning("Blocked unsafe image URI scheme in job %s: %s", job_id or "unknown", cleaned[:120])
+        if on_security_drop is not None:
+            on_security_drop(cleaned)
         return None
     if cleaned.startswith(("http://", "https://", "data:image/", "/images/")):
         return cleaned
@@ -63,6 +75,15 @@ def _resolve_image_reference(
                 dest = target_dir / dest_name
             shutil.copy2(candidate, dest)
             return f"/images/{job_id}/{dest_name}"
+        if ".." in raw_path.parts or raw_path.is_absolute():
+            logger.warning(
+                "Blocked out-of-sandbox image path in job %s: %s",
+                job_id,
+                cleaned[:120],
+            )
+            if on_security_drop is not None:
+                on_security_drop(cleaned)
+            return None
     return cleaned
 
 
@@ -72,6 +93,7 @@ def _parse_summary_text(
     job_dir: Path | None = None,
     upload_dir: Path | None = None,
     job_id: str | None = None,
+    on_security_drop: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Parse both ``SummaryManager`` output and header-based summary outputs."""
     stripped_text = raw_text.strip()
@@ -153,6 +175,7 @@ def _parse_summary_text(
             job_dir=job_dir,
             upload_dir=upload_dir,
             job_id=job_id,
+            on_security_drop=on_security_drop,
         )
         if resolved and resolved not in resolved_images:
             resolved_images.append(resolved)
@@ -179,6 +202,8 @@ def _read_output_directory(
     job_dir: Path | None = None,
     upload_dir: Path | None = None,
     job_id: str | None = None,
+    on_security_drop: Callable[[str], None] | None = None,
+    on_duplicate_drop: Callable[[str], None] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     if not summaries_root.exists():
         return {}
@@ -194,6 +219,7 @@ def _read_output_directory(
                 job_dir=job_dir,
                 upload_dir=upload_dir,
                 job_id=job_id,
+                on_security_drop=on_security_drop,
             )
             url = parsed.get("url") or ""
             if not url:
@@ -205,6 +231,8 @@ def _read_output_directory(
                     job_id or "unknown",
                     normalized,
                 )
+                if on_duplicate_drop is not None:
+                    on_duplicate_drop(normalized)
                 continue
             if normalized:
                 seen_urls.add(normalized)
@@ -245,10 +273,36 @@ class InternalCrawlPipeline:
         max_tabs: int = 3,
         wait_sec: float = 4.0,
         progress_callback: ProgressCallback | None = None,
+        trigger: str = "MANUAL",
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         def _emit(msg: str, step: str | None = None, pct: int | None = None) -> None:
             if progress_callback is not None:
                 progress_callback(msg, step, pct)
+
+        def _log(
+            level: str,
+            code: str,
+            message: str,
+            *,
+            step: str | None = None,
+            pct: int | None = None,
+            **ctx: object,
+        ) -> None:
+            _emit(
+                format_crawl_log(
+                    level=level,
+                    trigger=trigger,
+                    code=code,
+                    message=message,
+                    **ctx,
+                ),
+                step,
+                pct,
+            )
+
+        if cancel_event is not None and cancel_event.is_set():
+            raise CrawlCancelledError()
 
         resolved_api_key = self._openai_api_key or os.environ.get("OPENAI_API_KEY", "").strip()
         if not resolved_api_key:
@@ -268,30 +322,80 @@ class InternalCrawlPipeline:
             json.dumps({"sources": sources}, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        _emit("Prepared isolated crawl job configuration", "init", 10)
-
-        summaries_dir = self._engine_fn(
-            sources=sources,
-            job_dir=job_dir,
-            config_dir=self._config_dir,
-            seen_cache_path=seen_cache_path,
-            api_key=resolved_api_key,
-            llm_model_override=self._llm_model,
-            hours=hours,
-            max_tabs=max_tabs,
-            wait_sec=wait_sec,
-            progress_callback=progress_callback,
+        _log(
+            "INFO",
+            "JOB-INFO",
+            "Prepared isolated crawl job configuration",
+            step="init",
+            pct=10,
+            sources=len(sources),
         )
 
-        _emit("Crawl engine finished, reading output files…", "reading", 85)
+        engine_kwargs: dict[str, Any] = {
+            "sources": sources,
+            "job_dir": job_dir,
+            "config_dir": self._config_dir,
+            "seen_cache_path": seen_cache_path,
+            "api_key": resolved_api_key,
+            "llm_model_override": self._llm_model,
+            "hours": hours,
+            "max_tabs": max_tabs,
+            "wait_sec": wait_sec,
+            "progress_callback": progress_callback,
+        }
+        try:
+            sig_params = inspect.signature(self._engine_fn).parameters
+            supports_kwargs = any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()
+            )
+            if supports_kwargs or "trigger" in sig_params:
+                engine_kwargs["trigger"] = trigger
+            if supports_kwargs or "cancel_event" in sig_params:
+                engine_kwargs["cancel_event"] = cancel_event
+        except (TypeError, ValueError):
+            pass
+
+        summaries_dir = self._engine_fn(**engine_kwargs)
+
+        if cancel_event is not None and cancel_event.is_set():
+            raise CrawlCancelledError()
+
+        _log(
+            "INFO",
+            "JOB-INFO",
+            "Crawl engine finished, reading output files",
+            step="reading",
+            pct=85,
+        )
         final_data = _read_output_directory(
             summaries_dir,
             job_dir=job_dir,
             upload_dir=upload_dir,
             job_id=job_id,
+            on_security_drop=lambda bad_ref: _log(
+                "WARN",
+                "SEC-004",
+                "Blocked unsafe or out-of-sandbox image path",
+                step="reading",
+                ref=bad_ref[:100],
+            ),
+            on_duplicate_drop=lambda dup_url: _log(
+                "INFO",
+                "BIZ-002",
+                "Skipped duplicate crawled output URL within job",
+                step="reading",
+                url=dup_url,
+            ),
         )
         total_files = sum(len(items) for items in final_data.values())
-        _emit(f"Read {total_files} summary files", "done", 100)
+        _log(
+            "INFO",
+            "JOB-INFO",
+            f"Read {total_files} summary file(s)",
+            step="done",
+            pct=100,
+            articles=total_files,
+        )
         return {
             "status": "success",
             "num_files": total_files,

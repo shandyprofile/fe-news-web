@@ -334,6 +334,7 @@ document.addEventListener("DOMContentLoaded", () => {
           jobListeners.push(fn);
         }
       },
+      notifyJobSnapshot: emitJobUpdate,
       connectJob: connectJobStream,
       stop: closeActiveTransport,
     };

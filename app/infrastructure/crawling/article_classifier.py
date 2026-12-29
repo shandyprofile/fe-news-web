@@ -8,15 +8,20 @@ hallucinate a date by echoing the value we passed in.
 """
 
 import concurrent.futures
+from collections.abc import Callable
 import json
 import re
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 from PIL import Image
 
+from app.ai.crawl_errors import CrawlCancelledError, OpenAICallError
+from app.infrastructure.crawling.cost_tracker import BudgetExceeded
 from app.infrastructure.crawling.oai import run_oai_interleaved
 
 
@@ -248,15 +253,16 @@ def classify_article(
     api_key: str,
     max_tokens: int = 300,
     verbose: bool = False,
+    cost_tracker: Any = None,
+    cost_source: str = "screening",
+    event_logger: Callable[..., None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> ClassificationResult:
-    """Classify a single ``ArticleShot``. Never raises; failures fold into
-    ``ClassificationResult(error=...)`` with both matches false so the article
-    is dropped by default.
+    """Classify a single ``ArticleShot``. Propagates fatal OpenAI/budget/cancel errors;
+    folds per-article failures into ``ClassificationResult(error=...)``."""
+    if cancel_event is not None and cancel_event.is_set():
+        raise CrawlCancelledError()
 
-    date_match := parsed publish_dt lies in [window_start, window_end].
-    topic_match := LLM said the article is about ``topic``, OR ``topic is None``
-        (all-news mode — the topic gate is skipped and every article passes it).
-    """
     topic_disabled = topic is None or not str(topic).strip()
 
     if topic_disabled:
@@ -265,13 +271,22 @@ def classify_article(
         prompt_text = prompt_template.format(topic=topic)
 
     if not shot.ok or not shot.screenshot_b64:
+        if event_logger is not None:
+            event_logger(
+                "WARN",
+                "WEB-004",
+                "Article screenshot capture unavailable, skipping vision screening",
+                site=cost_source,
+                url=shot.url,
+                reason=shot.error or "empty_screenshot",
+            )
         return ClassificationResult(
             url=shot.url, title=shot.title,
             topic_match=False, date_match=False,
             publish_datetime="", publish_dt_iso="", dt_source="none",
             reason="screenshot unavailable",
             tokens=0, raw_response="",
-            error=shot.error or "no screenshot",
+            error=shot.error or "WEB-004: no screenshot",
         )
 
     try:
@@ -284,8 +299,42 @@ def classify_article(
             max_tokens=max_tokens,
             temperature=0,
             verbose=verbose,
+            cost_tracker=cost_tracker,
+            cost_source=cost_source,
+            cost_action=f"screen:{shot.url[:60]}",
+            event_logger=event_logger,
+            cancel_event=cancel_event,
+        )
+    except (CrawlCancelledError, BudgetExceeded):
+        raise
+    except OpenAICallError as exc:
+        if exc.fatal:
+            raise
+        if event_logger is not None:
+            event_logger(
+                "WARN",
+                exc.code,
+                f"Vision screening skipped due to OpenAI error: {exc}",
+                site=cost_source,
+                url=shot.url,
+            )
+        return ClassificationResult(
+            url=shot.url, title=shot.title,
+            topic_match=False, date_match=False,
+            publish_datetime="", publish_dt_iso="", dt_source="none",
+            reason="api error",
+            tokens=0, raw_response="",
+            error=f"{exc.code}: {exc}",
         )
     except Exception as exc:
+        if event_logger is not None:
+            event_logger(
+                "WARN",
+                "OAI-005",
+                f"Vision screening failed unexpectedly: {exc}",
+                site=cost_source,
+                url=shot.url,
+            )
         return ClassificationResult(
             url=shot.url, title=shot.title,
             topic_match=False, date_match=False,
@@ -295,7 +344,46 @@ def classify_article(
             error=str(exc),
         )
 
-    data = _extract_json(response_text) or {}
+    parsed_json = _extract_json(response_text)
+    if parsed_json is None:
+        if event_logger is not None:
+            event_logger(
+                "WARN",
+                "OUT-001",
+                "Vision screening returned invalid JSON, dropping article",
+                site=cost_source,
+                url=shot.url,
+            )
+        return ClassificationResult(
+            url=shot.url, title=shot.title,
+            topic_match=False, date_match=False,
+            publish_datetime="", publish_dt_iso="", dt_source="none",
+            reason="invalid json",
+            tokens=int(tokens or 0), raw_response=response_text,
+            error="OUT-001: invalid JSON",
+        )
+
+    if not isinstance(parsed_json, dict) or (
+        "is_article" not in parsed_json and "publish_datetime" not in parsed_json
+    ):
+        if event_logger is not None:
+            event_logger(
+                "WARN",
+                "OUT-002",
+                "Vision screening JSON missing required schema fields",
+                site=cost_source,
+                url=shot.url,
+            )
+        return ClassificationResult(
+            url=shot.url, title=shot.title,
+            topic_match=False, date_match=False,
+            publish_datetime="", publish_dt_iso="", dt_source="none",
+            reason="schema mismatch",
+            tokens=int(tokens or 0), raw_response=response_text,
+            error="OUT-002: schema mismatch",
+        )
+
+    data = parsed_json
     llm_datetime_text = str(data.get("publish_datetime") or "")
     dom_iso = getattr(shot, "dom_publish_dt_iso", "") or ""
 
@@ -344,8 +432,12 @@ def classify_articles_parallel(
     max_workers: int = 5,
     max_tokens: int = 300,
     verbose: bool = False,
+    cost_tracker: Any = None,
+    cost_source: str = "screening",
+    event_logger: Callable[..., None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> list[ClassificationResult]:
-    """Classify all ``shots`` concurrently. Order matches input order."""
+    """Classify all ``shots`` concurrently. Propagates fatal/cancel errors immediately."""
     prompt_template = _load_prompt(prompt_path)
     results: list[ClassificationResult | None] = [None] * len(shots)
 
@@ -356,12 +448,21 @@ def classify_articles_parallel(
             prompt_template=prompt_template,
             llm=llm, api_key=api_key,
             max_tokens=max_tokens, verbose=verbose,
+            cost_tracker=cost_tracker,
+            cost_source=cost_source,
+            event_logger=event_logger,
+            cancel_event=cancel_event,
         )
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = [pool.submit(_job, i, s) for i, s in enumerate(shots)]
-        for fut in concurrent.futures.as_completed(futures):
-            idx, result = fut.result()
-            results[idx] = result
+        try:
+            for fut in concurrent.futures.as_completed(futures):
+                idx, result = fut.result()
+                results[idx] = result
+        except (CrawlCancelledError, BudgetExceeded, OpenAICallError):
+            for pending in futures:
+                pending.cancel()
+            raise
 
     return [r for r in results if r is not None]

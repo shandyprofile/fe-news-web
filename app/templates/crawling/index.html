@@ -16,6 +16,10 @@
         <i class="bi bi-robot"></i>
         Start Crawling
       </button>
+      <button id="btnStopCrawling" type="button" class="btn btn-danger btn-sm d-none">
+        <i class="bi bi-stop-circle"></i>
+        Stop Crawling
+      </button>
     </div>
   </div>
 
@@ -64,5 +68,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', path='/js/crawling.js') }}?v=4"></script>
+<script src="{{ url_for('static', path='/js/crawling.js') }}?v=5"></script>
 {% endblock %}

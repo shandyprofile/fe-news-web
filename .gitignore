@@ -21,10 +21,12 @@ dist/
 data/
 uploads/
 backups/
+logs/
 *.db
 *.sqlite
 *.sqlite3
 *.log
+docs/*
 
 # OS & IDE
 .DS_Store

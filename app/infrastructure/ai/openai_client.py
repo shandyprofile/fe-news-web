@@ -117,12 +117,19 @@ class OpenAIChatClient:
                 logger.warning("OpenAI request timed out (attempt %d/%d); retrying.", attempt + 1, total_attempts)
                 self._sleep_fn(delay)
             except urllib_error.HTTPError as exc:
-                if exc.code in _TRANSIENT_HTTP_CODES and attempt + 1 < total_attempts:
+                err_text = ""
+                try:
+                    err_text = exc.read().decode("utf-8", errors="replace")
+                except Exception:
                     err_text = ""
-                    try:
-                        err_text = exc.read().decode("utf-8", errors="replace")
-                    except Exception:
-                        err_text = ""
+                if exc.code == 429 and (
+                    "insufficient_quota" in err_text.lower()
+                    or "billing_hard_limit" in err_text.lower()
+                ):
+                    raise LLMRequestError(
+                        "OpenAI billing quota exceeded (insufficient_quota, HTTP 429)."
+                    ) from exc
+                if exc.code in _TRANSIENT_HTTP_CODES and attempt + 1 < total_attempts:
                     retry_after = exc.headers.get("Retry-After") if exc.headers else None
                     delay = _parse_retry_delay(
                         retry_after_header=retry_after,

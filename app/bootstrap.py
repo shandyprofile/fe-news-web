@@ -23,6 +23,7 @@ from app.application.unit_of_work import UnitOfWork
 from app.config import Settings
 from app.infrastructure.ai.crawl_pipeline import InternalCrawlPipeline
 from app.infrastructure.ai.openai_client import OpenAIChatClient
+from app.infrastructure.jobs.session_log_writer import CrawlSessionLogWriter
 from app.infrastructure.jobs.worker import CrawlJobWorker
 from app.infrastructure.persistence.database import (
     build_engine,
@@ -135,13 +136,18 @@ def configure_crawl_jobs(
         openai_api_key=settings.openai_api_key,
         llm_model=settings.llm_model,
     )
-    manage_crawl_jobs = ManageCrawlJobs(unit_of_work_factory)
+    session_log_writer = CrawlSessionLogWriter(settings.logs_dir)
+    manage_crawl_jobs = ManageCrawlJobs(
+        unit_of_work_factory,
+        session_logger=session_log_writer,
+    )
     worker = CrawlJobWorker(
         uow_factory=unit_of_work_factory,
         pipeline=resolved_pipeline,
         manage_jobs=manage_crawl_jobs,
         manage_news=manage_news,
         classify_news=classify_news,
+        session_logger=session_log_writer,
         enable_scheduler=(
             settings.environment != "test"
             if enable_scheduler is None
@@ -149,6 +155,7 @@ def configure_crawl_jobs(
         ),
     )
     manage_crawl_jobs.set_enqueue_callback(worker.enqueue)
+    manage_crawl_jobs.set_cancel_callback(worker.request_cancel)
     return manage_crawl_jobs, worker
 
 

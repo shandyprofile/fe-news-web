@@ -1760,3 +1760,27 @@ body {
     transform: scale(1.2);
   }
 }
+
+/* Standardized crawl log severity color coding */
+.crawl-log-line {
+  padding: 2px 4px;
+  border-radius: 3px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.crawl-log-info {
+  color: #1e293b;
+}
+
+.crawl-log-warn {
+  color: #b45309;
+  background-color: rgba(245, 158, 11, 0.08);
+}
+
+.crawl-log-error {
+  color: #dc2626;
+  background-color: rgba(220, 38, 38, 0.08);
+  font-weight: 600;
+}

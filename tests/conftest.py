@@ -18,6 +18,8 @@ def settings(tmp_path: Path) -> Settings:
         database_url=f"sqlite:///{tmp_path / 'foundation-test.db'}",
         database_create_if_missing=True,
         upload_dir=tmp_path / "uploads",
+        jobs_dir=tmp_path / "jobs",
+        logs_dir=tmp_path / "logs",
     )
 
 

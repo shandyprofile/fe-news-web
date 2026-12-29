@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Protocol
 
 from .contracts import ProgressCallback
@@ -19,4 +20,6 @@ class ProcessingPipeline(Protocol):
         max_tabs: int = 3,
         wait_sec: float = 4.0,
         progress_callback: ProgressCallback | None = None,
+        trigger: str = "MANUAL",
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]: ...

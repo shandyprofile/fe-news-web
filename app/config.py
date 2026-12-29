@@ -22,6 +22,7 @@ class Settings:
     database_create_if_missing: bool = False
     upload_dir: Path = Path("./uploads")
     jobs_dir: Path = Path("./data/jobs")
+    logs_dir: Path = Path("./logs")
     seen_cache_path: Path = Path("./data/cache/seen_links.db")
     crawl_config_dir: Path = Path(__file__).resolve().parents[1] / "config"
     openai_api_key: str | None = field(default=None, repr=False)
@@ -94,6 +95,7 @@ class Settings:
             database_create_if_missing=database_create_if_missing,
             upload_dir=Path(source.get("UPLOAD_DIR", "./uploads")).expanduser(),
             jobs_dir=Path(source.get("CRAWL_JOBS_DIR", "./data/jobs")).expanduser(),
+            logs_dir=Path(source.get("CRAWL_LOGS_DIR", "./logs")).expanduser(),
             seen_cache_path=Path(
                 source.get("SEEN_CACHE_PATH", "./data/cache/seen_links.db")
             ).expanduser(),

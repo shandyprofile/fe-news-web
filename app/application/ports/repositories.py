@@ -302,6 +302,15 @@ class CrawlJobRepository(Protocol):
         current_step: str = "Failed",
         log_lines: Sequence[str] = (),
     ) -> CrawlJob | None: ...
+    def mark_cancelled(
+        self,
+        job_id: str,
+        *,
+        current_step: str = "Cancelled",
+        error_code: str = "JOB-STOP",
+        error_message: str = "Crawling stopped by administrator.",
+        log_lines: Sequence[str] = (),
+    ) -> CrawlJob | None: ...
     def requeue(self, job_id: str, *, log_line: str | None = None) -> CrawlJob | None: ...
     def record_import_result(
         self,
@@ -321,5 +330,6 @@ class CrawlJobRepository(Protocol):
         job_id: str,
         *,
         error_message: str,
+        error_code: str = "OAI-005",
     ) -> CrawlJob | None: ...
     def list_by_classification_status(self, status: str) -> list[CrawlJob]: ...

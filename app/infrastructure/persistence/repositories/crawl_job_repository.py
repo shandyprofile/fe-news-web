@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
+from app.ai.crawl_errors import format_crawl_log, normalize_trigger
 from app.business.jobs.entities import (
     ACTIVE_CRAWL_JOB_STATUSES,
     ClassificationStatus,
@@ -122,6 +123,15 @@ class SqlAlchemyCrawlJobRepository:
         )
         return [self._to_entity(row) for row in self._session.scalars(stmt)]
 
+    @staticmethod
+    def _row_trigger(row: CrawlJobModel) -> str:
+        params = _decode_json_dict(row.params_json) or {}
+        raw_trigger = params.get("trigger")
+        return normalize_trigger(
+            str(raw_trigger) if raw_trigger else None,
+            created_by=row.created_by,
+        )
+
     def mark_running(
         self,
         job_id: str,
@@ -131,7 +141,7 @@ class SqlAlchemyCrawlJobRepository:
         log_lines: Sequence[str] = (),
     ) -> CrawlJob | None:
         row = self._session.get(CrawlJobModel, job_id)
-        if row is None:
+        if row is None or row.status == CrawlJobStatus.CANCELLED.value:
             return None
         row.status = CrawlJobStatus.RUNNING.value
         row.started_at = row.started_at or _utcnow_naive()
@@ -209,6 +219,31 @@ class SqlAlchemyCrawlJobRepository:
         self._session.flush()
         return self._to_entity(row)
 
+    def mark_cancelled(
+        self,
+        job_id: str,
+        *,
+        current_step: str = "Cancelled",
+        error_code: str = "JOB-STOP",
+        error_message: str = "Crawling stopped by administrator.",
+        log_lines: Sequence[str] = (),
+    ) -> CrawlJob | None:
+        row = self._session.get(CrawlJobModel, job_id)
+        if row is None:
+            return None
+        row.status = CrawlJobStatus.CANCELLED.value
+        row.current_step = current_step
+        row.error_code = error_code
+        row.error_message = error_message[:500]
+        row.finished_at = _utcnow_naive()
+        if row.classification_status == ClassificationStatus.RUNNING.value:
+            row.classification_status = ClassificationStatus.SKIPPED.value
+            row.classification_finished_at = _utcnow_naive()
+        if log_lines:
+            row.progress_logs_json = _merge_logs(row.progress_logs_json, log_lines)
+        self._session.flush()
+        return self._to_entity(row)
+
     def requeue(self, job_id: str, *, log_line: str | None = None) -> CrawlJob | None:
         row = self._session.get(CrawlJobModel, job_id)
         if row is None:
@@ -235,9 +270,18 @@ class SqlAlchemyCrawlJobRepository:
             row.classification_status = ClassificationStatus.SKIPPED.value
         elif ids and row.classification_status is None:
             row.classification_status = ClassificationStatus.PENDING.value
+        trigger = self._row_trigger(row)
         row.progress_logs_json = _merge_logs(
             row.progress_logs_json,
-            [f"Imported {len(ids)} news draft(s) from crawl job {job_id}."],
+            [
+                format_crawl_log(
+                    level="INFO",
+                    trigger=trigger,
+                    code="JOB-INFO",
+                    message=f"Imported {len(ids)} news draft(s) from crawl job {job_id}",
+                    imported=len(ids),
+                )
+            ],
         )
         self._session.flush()
         return self._to_entity(row)
@@ -255,9 +299,17 @@ class SqlAlchemyCrawlJobRepository:
         row.classification_started_at = _utcnow_naive()
         row.classification_finished_at = None
         row.classification_error = None
+        trigger = self._row_trigger(row)
         row.progress_logs_json = _merge_logs(
             row.progress_logs_json,
-            [f"Started AI classification for crawl job {job_id}."],
+            [
+                format_crawl_log(
+                    level="INFO",
+                    trigger=trigger,
+                    code="CLASSIFY",
+                    message=f"Started AI classification for crawl job {job_id}",
+                )
+            ],
         )
         self._session.flush()
         return True
@@ -275,9 +327,18 @@ class SqlAlchemyCrawlJobRepository:
         row.classification_finished_at = _utcnow_naive()
         row.classification_result_json = json.dumps(results, ensure_ascii=False)
         row.classification_error = None
+        trigger = self._row_trigger(row)
         row.progress_logs_json = _merge_logs(
             row.progress_logs_json,
-            [f"AI classification completed for {len(results)} article(s)."],
+            [
+                format_crawl_log(
+                    level="INFO",
+                    trigger=trigger,
+                    code="CLASSIFY",
+                    message=f"AI classification completed for {len(results)} article(s)",
+                    classified=len(results),
+                )
+            ],
         )
         self._session.flush()
         return self._to_entity(row)
@@ -287,6 +348,7 @@ class SqlAlchemyCrawlJobRepository:
         job_id: str,
         *,
         error_message: str,
+        error_code: str = "OAI-005",
     ) -> CrawlJob | None:
         row = self._session.get(CrawlJobModel, job_id)
         if row is None:
@@ -294,9 +356,17 @@ class SqlAlchemyCrawlJobRepository:
         row.classification_status = ClassificationStatus.FAILED.value
         row.classification_finished_at = _utcnow_naive()
         row.classification_error = error_message[:500]
+        trigger = self._row_trigger(row)
         row.progress_logs_json = _merge_logs(
             row.progress_logs_json,
-            [f"AI classification failed: {error_message[:200]}"],
+            [
+                format_crawl_log(
+                    level="ERROR",
+                    trigger=trigger,
+                    code=error_code,
+                    message=f"AI classification failed: {error_message[:180]}",
+                )
+            ],
         )
         self._session.flush()
         return self._to_entity(row)

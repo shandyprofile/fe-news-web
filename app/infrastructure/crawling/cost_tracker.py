@@ -55,6 +55,7 @@ class CostTracker:
         self.price_out = float(os.getenv("OPENAI_CUA_PRICE_OUTPUT_PER_M", prices["output"]))
 
         self._calls: list[dict[str, Any]] = []
+        self._near_limit_warned = False
         self._totals = {
             "input_tokens": 0,
             "cached_tokens": 0,
@@ -122,11 +123,19 @@ class CostTracker:
             self._calls = self._calls[-500:]
             self._persist()
 
-            if self.max_cost_usd is not None and self._totals["cost_usd"] > self.max_cost_usd:
-                raise BudgetExceeded(
-                    f"Cumulative cost ${self._totals['cost_usd']:.4f} exceeds "
-                    f"MAX_COST_USD=${self.max_cost_usd:.4f}. Aborting."
-                )
+            if self.max_cost_usd is not None:
+                if self._totals["cost_usd"] > self.max_cost_usd:
+                    raise BudgetExceeded(
+                        f"Cumulative OpenAI cost ${self._totals['cost_usd']:.4f} exceeds "
+                        f"MAX_COST_USD=${self.max_cost_usd:.2f}."
+                    )
+                if (
+                    not self._near_limit_warned
+                    and self.max_cost_usd > 0
+                    and self._totals["cost_usd"] >= 0.8 * self.max_cost_usd
+                ):
+                    self._near_limit_warned = True
+                    entry["near_limit"] = True
 
         print(
             f"  [Cost] {source}: in={in_tok} (cached={cached_tok}) out={out_tok} "
@@ -152,6 +161,11 @@ class CostTracker:
             self.log_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         except Exception as e:
             print(f"  [Cost] WARNING: could not persist log: {e}")
+
+    def totals_snapshot(self) -> dict[str, Any]:
+        """Return a thread-safe copy of cumulative token and USD usage."""
+        with self._lock:
+            return dict(self._totals)
 
     def summary(self) -> str:
         # Workers run in their own threads w/ their own singleton; reload

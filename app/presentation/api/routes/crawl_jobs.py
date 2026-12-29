@@ -84,6 +84,14 @@ class CrawlJobListResponse(BaseModel):
     jobs: list[CrawlJobDetailResponse]
 
 
+class CrawlJobStopRequest(BaseModel):
+    """Optional job ID to stop; defaults to the currently active crawl job."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: str | None = None
+
+
 class CrawlJobSyncResponse(BaseModel):
     """Active crawl job (or latest finished job) for Admin UI synchronization."""
 
@@ -206,6 +214,24 @@ def get_active_or_latest_crawl_job(
             events_url=None,
         )
     return CrawlJobSyncResponse(active=False, job=None)
+
+
+@router.post("/stop", response_model=CrawlJobDetailResponse)
+def stop_active_crawl_job(
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_admin_cookie_csrf)],
+    payload: CrawlJobStopRequest | None = Body(default=None),
+) -> CrawlJobDetailResponse:
+    """Stop the currently active (or specified) crawl job immediately (Admin only)."""
+    target_job_id = payload.job_id if payload is not None else None
+    try:
+        stopped_job = _jobs_uc(request).stop_job(
+            job_id=target_job_id,
+            stopped_by=principal.user_id,
+        )
+    except CrawlJobNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _to_detail_response(stopped_job)
 
 
 @router.get("/{job_id}", response_model=CrawlJobDetailResponse)

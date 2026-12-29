@@ -128,6 +128,7 @@ def migrated_env(
         database_create_if_missing=False,
         upload_dir=tmp_path / "uploads",
         jobs_dir=tmp_path / "jobs",
+        logs_dir=tmp_path / "logs",
         seen_cache_path=tmp_path / "cache" / "seen_links.db",
         auth_signing_secret=TEST_SECRET,
     )
@@ -631,3 +632,184 @@ def test_classify_drafts_enforces_at_most_one_featured_across_existing_and_new_d
             rec = uow.news.get_by_id(oid)
             assert rec is not None
             assert rec.category_id in {featured_cat_id, tech_cat_id}
+
+
+def test_stop_crawling_endpoint_rbac_and_cancellation(
+    migrated_env: tuple[Settings, Any],
+) -> None:
+    settings, _ = migrated_env
+    app = create_app(settings=settings)
+
+    class _CancellableSlowPipeline:
+        def __init__(self) -> None:
+            import threading as _th
+
+            self.started = _th.Event()
+
+        def run_pipeline(
+            self,
+            sources: list[dict[str, Any]],
+            *,
+            job_id: str,
+            hours: float = 24.0,
+            max_tabs: int = 3,
+            wait_sec: float = 4.0,
+            progress_callback=None,
+            trigger: str = "MANUAL",
+            cancel_event=None,
+        ) -> dict[str, Any]:
+            from app.ai.crawl_errors import CrawlCancelledError, format_crawl_log
+
+            if progress_callback:
+                progress_callback(
+                    format_crawl_log(
+                        level="INFO",
+                        trigger=trigger,
+                        code="JOB-INFO",
+                        message="Collecting slow web source",
+                    ),
+                    "discovery",
+                    30,
+                )
+            self.started.set()
+            if cancel_event is not None and cancel_event.wait(timeout=3.0):
+                raise CrawlCancelledError()
+            return {"status": "success", "num_files": 0, "data": {}}
+
+    slow_pipeline = _CancellableSlowPipeline()
+
+    with TestClient(app) as client:
+        app.state.crawl_job_worker._pipeline = slow_pipeline
+
+        # Unauthenticated -> 401
+        assert client.post("/api/v1/crawl-jobs/stop", json={}).status_code == 401
+
+        # Staff -> 403
+        staff_csrf = _login_api(client, "staff1", "staff-pass-123")
+        assert (
+            client.post(
+                "/api/v1/crawl-jobs/stop",
+                json={},
+                headers={"X-CSRF-Token": staff_csrf},
+            ).status_code
+            == 403
+        )
+
+        # Admin without CSRF -> 403; Admin when idle -> 404
+        admin_csrf = _login_api(client, "admin1", "admin-pass-123")
+        assert client.post("/api/v1/crawl-jobs/stop", json={}).status_code == 403
+        assert (
+            client.post(
+                "/api/v1/crawl-jobs/stop",
+                json={},
+                headers={"X-CSRF-Token": admin_csrf},
+            ).status_code
+            == 404
+        )
+
+        # Crawling page renders #btnStopCrawling for Admin
+        crawl_page = client.get("/crawling")
+        assert crawl_page.status_code == 200
+        assert 'id="btnStopCrawling"' in crawl_page.text
+
+        # Start slow crawl job, wait until worker enters run_pipeline, then Stop it
+        start_resp = client.post(
+            "/api/v1/crawl-jobs",
+            json={},
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        assert start_resp.status_code == 202
+        job_id = start_resp.json()["job_id"]
+        assert slow_pipeline.started.wait(timeout=2.0)
+
+        stop_resp = client.post(
+            "/api/v1/crawl-jobs/stop",
+            json={"job_id": job_id},
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        assert stop_resp.status_code == 200
+        stopped_payload = stop_resp.json()
+        assert stopped_payload["id"] == job_id
+        assert stopped_payload["status"] == CrawlJobStatus.CANCELLED.value
+        assert stopped_payload["error_code"] == "JOB-STOP"
+        assert any("[WARN-MANUAL] [JOB-STOP]" in line for line in stopped_payload["progress_logs"])
+
+        # Active endpoint now reports idle while preserving cancelled job snapshot
+        active_after = client.get("/api/v1/crawl-jobs/active").json()
+        assert active_after["active"] is False
+        assert active_after["job"]["id"] == job_id
+        assert active_after["job"]["status"] == CrawlJobStatus.CANCELLED.value
+
+
+def test_session_txt_logs_created_sequentially_per_day_and_gitignored(
+    migrated_env: tuple[Settings, Any],
+) -> None:
+    from app.ai.crawl_errors import now_vn
+    from app.infrastructure.jobs.session_log_writer import CrawlSessionLogWriter
+
+    # 1. Verify `logs/` is ignored in .gitignore
+    gitignore_lines = [
+        line.strip()
+        for line in (APP_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    ]
+    assert "logs/" in gitignore_lines
+
+    # 2. Direct unit check on date + ses-1/2/3 naming and secret redaction
+    settings, _ = migrated_env
+    writer = CrawlSessionLogWriter(settings.logs_dir)
+    f1 = writer.allocate_session_file(job_id="j1", trigger="MANUAL", date_str="2026-12-20")
+    f2 = writer.allocate_session_file(job_id="j2", trigger="SCHEDULE", date_str="2026-12-20")
+    f3 = writer.allocate_session_file(job_id="j3", trigger="MANUAL", date_str="2026-12-20")
+    next_day = writer.allocate_session_file(job_id="j4", trigger="MANUAL", date_str="2026-12-21")
+    assert [f1, f2, f3, next_day] == [
+        "2026-12-20-ses-1.txt",
+        "2026-12-20-ses-2.txt",
+        "2026-12-20-ses-3.txt",
+        "2026-12-21-ses-1.txt",
+    ]
+    writer.append_lines(f1, ["Leaked key sk-superSecretToken1234567890"])
+    f1_body = (settings.logs_dir / f1).read_text(encoding="utf-8")
+    assert "sk-superSecretToken" not in f1_body
+    assert "[REDACTED]" in f1_body
+
+    # 3. End-to-end check across two consecutive crawl jobs in the live worker
+    today_vn = now_vn().strftime("%Y-%m-%d")
+    app = create_app(settings=settings)
+    fake_pipeline = _FakeSuccessPipeline(delay_sec=0.01)
+
+    with TestClient(app) as client:
+        app.state.crawl_job_worker._pipeline = fake_pipeline
+        admin_csrf = _login_api(client, "admin1", "admin-pass-123")
+
+        created_job_ids: list[str] = []
+        for _ in range(2):
+            resp = client.post(
+                "/api/v1/crawl-jobs",
+                json={},
+                headers={"X-CSRF-Token": admin_csrf},
+            )
+            assert resp.status_code == 202
+            jid = resp.json()["job_id"]
+            created_job_ids.append(jid)
+            for _ in range(40):
+                detail = client.get(f"/api/v1/crawl-jobs/{jid}").json()
+                if (
+                    detail["status"] == CrawlJobStatus.COMPLETED.value
+                    and detail["classification_status"] != "RUNNING"
+                ):
+                    break
+                time.sleep(0.03)
+
+    ses1_path = settings.logs_dir / f"{today_vn}-ses-1.txt"
+    ses2_path = settings.logs_dir / f"{today_vn}-ses-2.txt"
+    assert ses1_path.is_file()
+    assert ses2_path.is_file()
+
+    ses1_text = ses1_path.read_text(encoding="utf-8")
+    ses2_text = ses2_path.read_text(encoding="utf-8")
+    assert f"job={created_job_ids[0]}" in ses1_text
+    assert "[JOB-START]" in ses1_text
+    assert "Summarization complete" in ses1_text
+    assert "[JOB-DONE]" in ses1_text
+    assert f"job={created_job_ids[1]}" in ses2_text
+    assert "[JOB-DONE]" in ses2_text
