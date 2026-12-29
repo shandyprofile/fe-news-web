@@ -298,6 +298,25 @@
   }
 
   let syncInitialized = false;
+  let localIdleWatchTimer = null;
+
+  function fetchActiveOrLatestOnce() {
+    if (localEventSource || localPollTimer || document.hidden) return;
+    $.ajax({
+      url: "/api/v1/crawl-jobs/active",
+      method: "GET",
+      dataType: "json",
+      success(payload) {
+        if (payload && payload.job) {
+          applyJobSnapshot(payload.job);
+          if (payload.active) {
+            attachJobStream(payload.job.id, payload.events_url, payload.status_url);
+          }
+        }
+      },
+    });
+  }
+
   function initCrawlDashboardSync() {
     if (syncInitialized) return;
     syncInitialized = true;
@@ -313,18 +332,13 @@
       return;
     }
 
-    $.ajax({
-      url: "/api/v1/crawl-jobs/active",
-      method: "GET",
-      dataType: "json",
-      success(payload) {
-        if (payload && payload.job) {
-          applyJobSnapshot(payload.job);
-          if (payload.active) {
-            attachJobStream(payload.job.id, payload.events_url, payload.status_url);
-          }
-        }
-      },
+    fetchActiveOrLatestOnce();
+    localIdleWatchTimer = setInterval(fetchActiveOrLatestOnce, 2500);
+    window.addEventListener("pagehide", () => {
+      if (localIdleWatchTimer) {
+        clearInterval(localIdleWatchTimer);
+        localIdleWatchTimer = null;
+      }
     });
   }
 

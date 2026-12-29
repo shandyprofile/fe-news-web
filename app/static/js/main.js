@@ -209,13 +209,21 @@ document.addEventListener("DOMContentLoaded", () => {
   const navCrawlingBadge = document.getElementById("navCrawlingBadge");
   if (navCrawlingLink) {
     const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
+    const isCrawlingPage = window.location.pathname.startsWith("/crawling");
     let activeSource = null;
     let fallbackPollTimer = null;
+    let idleWatchTimer = null;
+    let idleFetchInFlight = false;
     let latestJobSnapshot = null;
     let initialSyncDone = false;
     let initialActiveFlag = false;
     const jobListeners = [];
     const syncListeners = [];
+
+    const jobSignature = (job) =>
+      job
+        ? `${job.id}:${job.status}:${job.current_step || ""}:${job.progress_pct}:${(job.progress_logs || []).length}:${job.classification_status || ""}`
+        : "";
 
     const isActiveJob = (job) => {
       if (!job) return false;
@@ -238,6 +246,13 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     };
 
+    const stopIdleWatch = () => {
+      if (idleWatchTimer) {
+        clearInterval(idleWatchTimer);
+        idleWatchTimer = null;
+      }
+    };
+
     const closeActiveTransport = () => {
       if (activeSource) {
         activeSource.close();
@@ -247,6 +262,11 @@ document.addEventListener("DOMContentLoaded", () => {
         clearInterval(fallbackPollTimer);
         fallbackPollTimer = null;
       }
+    };
+
+    const closeAllTransports = () => {
+      closeActiveTransport();
+      stopIdleWatch();
     };
 
     const emitJobUpdate = (job) => {
@@ -318,7 +338,52 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     };
 
-    window.addEventListener("pagehide", closeActiveTransport);
+    // Lightweight background watcher while idle so scheduled (`SCHEDULE`) or multi-tab
+    // crawl jobs automatically update `#btnCrawling`, `#btnStopCrawling`, logs, and sidebar badge.
+    const pollIdleActiveJob = async () => {
+      if (activeSource || fallbackPollTimer || idleFetchInFlight || document.hidden) {
+        return;
+      }
+      idleFetchInFlight = true;
+      try {
+        const resp = await fetch("/api/v1/crawl-jobs/active", {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        });
+        if (resp.status === 401 || resp.status === 403) {
+          stopIdleWatch();
+          return;
+        }
+        if (!resp.ok) return;
+        const payload = await resp.json();
+        const isActive = Boolean(payload && payload.active && payload.job);
+        const job = payload && payload.job ? payload.job : null;
+        if (isActive && job) {
+          emitJobUpdate(job);
+          if (!activeSource && !fallbackPollTimer) {
+            connectJobStream(job.id, payload.events_url, payload.status_url);
+          }
+        } else if (job && jobSignature(job) !== jobSignature(latestJobSnapshot)) {
+          emitJobUpdate(job);
+        }
+      } catch (_err) {
+        // Ignore transient offline errors during idle check.
+      } finally {
+        idleFetchInFlight = false;
+      }
+    };
+
+    const startIdleWatch = () => {
+      if (idleWatchTimer) return;
+      idleWatchTimer = setInterval(pollIdleActiveJob, isCrawlingPage ? 2500 : 5000);
+    };
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        pollIdleActiveJob();
+      }
+    });
+    window.addEventListener("pagehide", closeAllTransports);
 
     window.feCrawlMonitor = {
       onInitialSync(fn) {
@@ -343,9 +408,17 @@ document.addEventListener("DOMContentLoaded", () => {
       method: "GET",
       headers: { Accept: "application/json" },
     })
-      .then((resp) => (resp.ok ? resp.json() : null))
+      .then((resp) => {
+        if (resp.status === 401 || resp.status === 403) {
+          return { unauthorized: true };
+        }
+        return resp.ok ? resp.json() : null;
+      })
       .then((payload) => {
         initialSyncDone = true;
+        if (payload && payload.unauthorized) {
+          return;
+        }
         const isActive = Boolean(payload && payload.active && payload.job);
         initialActiveFlag = isActive;
         latestJobSnapshot = payload && payload.job ? payload.job : null;
@@ -366,6 +439,7 @@ document.addEventListener("DOMContentLoaded", () => {
             payload.status_url
           );
         }
+        startIdleWatch();
       })
       .catch(() => {
         initialSyncDone = true;
@@ -376,6 +450,7 @@ document.addEventListener("DOMContentLoaded", () => {
             // Ignore listener exception.
           }
         });
+        startIdleWatch();
       });
   }
 });
