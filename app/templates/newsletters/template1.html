@@ -62,7 +62,7 @@
             <tr style="border-top:1px solid #bbb;">
               <td colspan="2">
                 {% if group.category.image_url %}
-                <img src="{{ group.category.image_url | safe_image_url }}" height="100"
+                <img src="{{ group.category.image_url | safe_image_url }}" height="75"
                   alt="{{ group.category.category }}" data-image-fallback="true"
                   data-fallback-src="{{ default_image_url }}">
                 {% else %}
