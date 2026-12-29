@@ -414,14 +414,23 @@ def test_ai_classification_api_and_web_routes(migrated_env: tuple[Settings, Any]
             assert updated is not None
             assert updated.category_id == cat2_id
 
-        # Crawling schedule save updates worker schedule
+        # Crawling schedule save updates worker schedule (including single-digit hour like "9:10")
         save_resp = client.post(
             "/crawling/save-setting",
-            data={"csrf_token": admin_csrf, "timeSchedule": "08:30"},
+            data={"csrf_token": admin_csrf, "timeSchedule": "9:10"},
             follow_redirects=False,
         )
         assert save_resp.status_code == 303
-        assert app.state.crawl_job_worker.current_schedule == "08:30"
+        assert app.state.crawl_job_worker.current_schedule == "09:10"
+        assert app.state.manage_sources.get_settings().get("timeSchedule") == "09:10"
+
+        invalid_sched = client.post(
+            "/crawling/save-setting",
+            data={"csrf_token": admin_csrf, "timeSchedule": "25:99"},
+            follow_redirects=False,
+        )
+        assert invalid_sched.status_code == 400
+        assert app.state.crawl_job_worker.current_schedule == "09:10"
 
 
 def test_frontend_static_js_hygiene() -> None:

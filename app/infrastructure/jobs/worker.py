@@ -22,6 +22,7 @@ from app.ai.crawl_errors import (
     is_formatted_crawl_log,
     normalize_pipeline_error_code,
     normalize_trigger,
+    now_vn,
     redact_secrets,
 )
 from app.ai.pipeline import ProcessingPipeline
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
     from app.application.news.manage_news import ManageNews
 
 logger = logging.getLogger(__name__)
-_TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+_TIME_PATTERN = re.compile(r"^(\d{1,2}):([0-5]\d)$")
 
 
 class CrawlJobWorker:
@@ -291,6 +292,7 @@ class CrawlJobWorker:
         """Reload the daily HH:MM crawl schedule and wake the scheduler loop."""
         self._time_schedule = self._normalize_time(time_schedule)
         self._last_scheduled_date = None
+        logger.info("Updated daily crawl schedule to %s (UTC+7).", self._time_schedule)
         self._schedule_wakeup.set()
 
     @property
@@ -304,6 +306,7 @@ class CrawlJobWorker:
                 stored = uow.settings.get("timeSchedule")
             if stored:
                 self._time_schedule = self._normalize_time(stored)
+            logger.info("Loaded daily crawl schedule: %s (UTC+7).", self._time_schedule)
         except Exception:
             logger.warning("Failed to load timeSchedule setting; using default %s", self._time_schedule)
 
@@ -753,7 +756,7 @@ class CrawlJobWorker:
 
     def _scheduler_loop(self) -> None:
         while not self._stop_event.is_set():
-            now = datetime.now()
+            now = now_vn()
             hhmm = now.strftime("%H:%M")
             today = now.strftime("%Y-%m-%d")
             if hhmm == self._time_schedule and self._last_scheduled_date != today:
@@ -807,8 +810,19 @@ class CrawlJobWorker:
             self._schedule_wakeup.clear()
 
     @staticmethod
-    def _normalize_time(value: str) -> str:
+    def parse_schedule_time(value: str) -> str | None:
+        """Parse 24-hour `H:MM` or `HH:MM` into canonical `HH:MM`, or return `None`."""
         cleaned = (value or "").strip()
-        if _TIME_PATTERN.match(cleaned):
-            return cleaned
-        return "15:00"
+        match = _TIME_PATTERN.match(cleaned)
+        if not match:
+            return None
+        hour = int(match.group(1))
+        minute = int(match.group(2))
+        if not (0 <= hour <= 23):
+            return None
+        return f"{hour:02d}:{minute:02d}"
+
+    @classmethod
+    def _normalize_time(cls, value: str) -> str:
+        parsed = cls.parse_schedule_time(value)
+        return parsed if parsed is not None else "15:00"
