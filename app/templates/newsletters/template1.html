@@ -27,8 +27,8 @@
             </div>
           </div>
           <div class="col-10 input-group input-group-sm">
-            <textarea class="form-control" name="content" id="scriptText" placeholder="Enter script here..."
-              rows="1"></textarea>
+            <textarea class="form-control" name="content" id="scriptText"
+              placeholder="Tracking URL (https://tracker....)" rows="1"></textarea>
           </div>
         </div>
       </div>
@@ -324,7 +324,37 @@
       setFeedback(defaultNote, false);
     });
 
-    function buildExportHtml() {
+    function resolveTrackingUrl(rawInput) {
+      const trimmed = String(rawInput || "").trim();
+      if (!trimmed) {
+        return { url: "", error: null };
+      }
+
+      let candidate = trimmed;
+      if (trimmed.startsWith("<")) {
+        const doc = new DOMParser().parseFromString(trimmed, "text/html");
+        const img = doc.querySelector("img[src]");
+        candidate = img ? String(img.getAttribute("src") || "").trim() : "";
+      }
+
+      try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          return {
+            url: "",
+            error: "Invalid tracking URL. Only http:// or https:// URLs are supported.",
+          };
+        }
+        return { url: parsed.href, error: null };
+      } catch (_err) {
+        return {
+          url: "",
+          error: "Invalid tracking URL. Please paste a valid http:// or https:// URL.",
+        };
+      }
+    }
+
+    function buildExportHtml(trackingUrl) {
       const exportClone = $("#newsletterTemplate").clone();
       if (!aiToggleEl.is(":checked") || !(aiInputEl.val() || "").trim()) {
         exportClone.find("#aiDisclaimerRow").remove();
@@ -340,7 +370,34 @@
           .removeAttr("data-default-src")
           .removeAttr("data-fallback-applied");
       });
-      return ($("#scriptText").val() || "") + (exportClone.html() || "");
+
+      if (trackingUrl) {
+        const trackingImg = $("<img>").attr({
+          src: trackingUrl,
+          width: "1",
+          height: "1",
+          border: "0",
+          alt: "",
+          style:
+            "display:block;width:1px;height:1px;max-width:1px;max-height:1px;border:0;margin:0;padding:0;opacity:0.01;",
+        });
+        const trackingTd = $("<td>")
+          .attr({
+            colspan: "2",
+            bgcolor: "#eef5e6",
+            style:
+              "padding:0;margin:0;line-height:1px;font-size:1px;mso-line-height-rule:exactly;background-color:#eef5e6;",
+          })
+          .append(trackingImg);
+        const trackingRow = $("<tr>").append(trackingTd);
+        const outerTable = exportClone.children("table").first();
+        const targetBody = outerTable.children("tbody").length
+          ? outerTable.children("tbody").first()
+          : outerTable;
+        targetBody.append(trackingRow);
+      }
+
+      return exportClone.html() || "";
     }
 
     async function copyRichHtmlToClipboard(html) {
@@ -429,11 +486,21 @@
 
     $("#btnCopyTemplate").on("click", async function () {
       const btn = $(this);
+      const { url: trackingUrl, error: trackingErr } = resolveTrackingUrl($("#scriptText").val());
+      if (trackingErr) {
+        setFeedback(trackingErr, true);
+        alert(trackingErr);
+        return;
+      }
+
       const originalHtml = btn.html();
-      const html = buildExportHtml();
+      const html = buildExportHtml(trackingUrl);
       const ok = await copyRichHtmlToClipboard(html);
       publishNewsletterIfNeeded(btn);
       if (ok) {
+        if (trackingUrl) {
+          setFeedback("Copied template with tracking pixel URL.", false);
+        }
         btn.html('<i class="bi bi-check2"></i> Copied!');
         setTimeout(() => btn.html(originalHtml), 1500);
       } else {
