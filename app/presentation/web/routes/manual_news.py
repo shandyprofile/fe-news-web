@@ -14,6 +14,7 @@ from app.ai.contracts import (
     LLMRequestError,
     LLMTimeoutError,
 )
+from app.ai.crawl_errors import redact_secrets
 from app.application.ai.classify_news import ClassifyNews
 from app.application.identity.principal import AuthenticatedPrincipal
 from app.application.news.duplicate_checks import DuplicateCheckUnavailable
@@ -55,6 +56,7 @@ class _ManualClassifyRequest(BaseModel):
     title: str
     summary: str = ""
     content: str = ""
+    news_id: int | None = None
 
 
 def _parse_optional_int(raw: str) -> int | None:
@@ -314,19 +316,24 @@ def manual_news_get_classify(
     """Auto-classify a manual draft payload using the configured AI service."""
     verify_csrf_token(request, principal)
     if not payload.title.strip():
-        raise HTTPException(status_code=400, detail="Title is required for classification.")
+        msg = "Title is required for classification."
+        return JSONResponse({"error": msg, "detail": msg}, status_code=400)
     try:
         result = _classify_uc(request).classify_manual_draft(
             title=payload.title.strip(),
             summary=payload.summary.strip(),
             content=payload.content,
+            exclude_news_id=payload.news_id,
         )
     except ClassificationConfigurationError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        clean_err, _ = redact_secrets(str(exc))
+        return JSONResponse({"error": clean_err, "detail": clean_err}, status_code=503)
     except LLMTimeoutError as exc:
-        raise HTTPException(status_code=504, detail=str(exc)) from exc
+        clean_err, _ = redact_secrets(str(exc))
+        return JSONResponse({"error": clean_err, "detail": clean_err}, status_code=504)
     except (LLMRequestError, InvalidLLMResponseError) as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        clean_err, _ = redact_secrets(str(exc))
+        return JSONResponse({"error": clean_err, "detail": clean_err}, status_code=502)
 
     return JSONResponse(
         {

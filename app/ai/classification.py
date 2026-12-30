@@ -17,6 +17,18 @@ from .contracts import (
 
 
 _FEATURED_CATEGORY_NAMES = {"tiêu điểm", "tieu diem"}
+_DEFAULT_CLASSIFICATION_BATCH_SIZE = 15
+
+
+def _coerce_strict_int(value: Any) -> int | None:
+    """Coerce an int or integer-only string while rejecting bools and floats."""
+    if type(value) is int:
+        return value
+    if isinstance(value, str):
+        trimmed = value.strip()
+        if trimmed and (trimmed.isdigit() or (trimmed.startswith("-") and trimmed[1:].isdigit())):
+            return int(trimmed)
+    return None
 
 
 def find_featured_category_id(
@@ -77,6 +89,31 @@ def build_classification_prompt(
         for item in category_list
     ]
     news_payload = prepare_news_for_prompt(news)
+    example_news_id = news_payload[0]["id"] if news_payload else 1
+    example_cat_id = (
+        featured_id
+        if featured_id is not None
+        else (category_list[0].id if category_list else 1)
+    )
+    featured_rule = (
+        '5. Đặc biệt với category "Tiêu điểm": đây là mục đặc biệt chỉ chứa TỐI ĐA 1 tin duy nhất. '
+        'Hãy ưu tiên xét chọn "Tiêu điểm" trước và chỉ xếp tối đa 1 tin thực sự tiêu biểu, quan trọng nhất '
+        '(có confidence cao nhất) vào "Tiêu điểm"; tất cả các tin còn lại bắt buộc xếp vào các category khác.\n'
+        if featured_id is not None
+        else ""
+    )
+    example_json = json.dumps(
+        {
+            "results": [
+                {
+                    "id": example_news_id,
+                    "category_id": example_cat_id,
+                    "confidence": 0.95,
+                }
+            ]
+        },
+        separators=(",", ":"),
+    )
     return (
         "Bạn là hệ thống phân loại tin tức.\n\n"
         "Nhiệm vụ của bạn là phân loại từng tin tức vào chính xác một category trong danh sách được cung cấp.\n"
@@ -90,10 +127,8 @@ def build_classification_prompt(
         "2. category_id phải tồn tại trong danh sách category.\n"
         "3. confidence phải là số trong khoảng từ 0 đến 1.\n"
         "4. Chỉ trả về JSON hợp lệ theo format bên dưới. Không Markdown và không giải thích.\n"
-        '5. Đặc biệt với category "Tiêu điểm": đây là mục đặc biệt chỉ chứa TỐI ĐA 1 tin duy nhất. '
-        'Hãy ưu tiên xét chọn "Tiêu điểm" trước và chỉ xếp tối đa 1 tin thực sự tiêu biểu, quan trọng nhất '
-        '(có confidence cao nhất) vào "Tiêu điểm"; tất cả các tin còn lại bắt buộc xếp vào các category khác.\n\n'
-        '{"results":[{"id":1,"category_id":1,"confidence":0.95}]}'
+        f"{featured_rule}\n"
+        f"{example_json}"
     )
 
 
@@ -116,14 +151,14 @@ def validate_classification_result(
     for result in results:
         if not isinstance(result, dict):
             raise InvalidLLMResponseError("LLM returned an invalid result item.")
-        news_id = result.get("id")
-        category_id = result.get("category_id")
+        news_id = _coerce_strict_int(result.get("id"))
+        category_id = _coerce_strict_int(result.get("category_id"))
         confidence = result.get("confidence")
-        if type(news_id) is not int or news_id not in news_ids:
+        if news_id is None or news_id not in news_ids:
             raise InvalidLLMResponseError("LLM returned an unknown news id.")
         if news_id in seen_ids:
             raise InvalidLLMResponseError("LLM returned duplicate news ids.")
-        if type(category_id) is not int or category_id not in category_ids:
+        if category_id is None or category_id not in category_ids:
             raise InvalidLLMResponseError("LLM returned a category id outside the supplied categories.")
         if (
             isinstance(confidence, bool)
@@ -148,8 +183,14 @@ def validate_classification_result(
 class NewsClassificationService:
     """Framework-independent news classification service."""
 
-    def __init__(self, llm_client: LLMChatPort) -> None:
+    def __init__(
+        self,
+        llm_client: LLMChatPort,
+        *,
+        batch_size: int = _DEFAULT_CLASSIFICATION_BATCH_SIZE,
+    ) -> None:
         self._llm_client = llm_client
+        self._batch_size = max(1, batch_size)
 
     def classify(
         self,
@@ -157,10 +198,10 @@ class NewsClassificationService:
         news: Sequence[ClassificationNewsInput],
         categories: Sequence[ClassificationCategoryInput],
     ) -> list[ClassificationResultItem]:
-        """Classify news items and enforce at most one item in 'Tiêu điểm'."""
+        """Classify news items in bounded batches and enforce at most one item in 'Tiêu điểm'."""
         if not news or not categories:
             return []
-        validated = self._classify_once(news=news, categories=categories)
+        validated = self._classify_batched(news=news, categories=categories)
 
         featured_id = _find_featured_category_id(categories)
         if featured_id is None or len(categories) <= 1:
@@ -175,7 +216,7 @@ class NewsClassificationService:
         overflow_news = [item for item in news if item.id in overflow_ids]
         non_featured_categories = [cat for cat in categories if cat.id != featured_id]
 
-        reclassified = self._classify_once(
+        reclassified = self._classify_batched(
             news=overflow_news,
             categories=non_featured_categories,
         )
@@ -184,6 +225,22 @@ class NewsClassificationService:
             reclassified_by_id.get(item.id, item)
             for item in validated
         ]
+
+    def _classify_batched(
+        self,
+        *,
+        news: Sequence[ClassificationNewsInput],
+        categories: Sequence[ClassificationCategoryInput],
+    ) -> list[ClassificationResultItem]:
+        items = list(news)
+        if len(items) <= self._batch_size:
+            return self._classify_once(news=items, categories=categories)
+
+        aggregated: list[ClassificationResultItem] = []
+        for idx in range(0, len(items), self._batch_size):
+            chunk = items[idx : idx + self._batch_size]
+            aggregated.extend(self._classify_once(news=chunk, categories=categories))
+        return aggregated
 
     def _classify_once(
         self,

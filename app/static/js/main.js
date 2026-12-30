@@ -176,6 +176,8 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         const csrfMeta = document.querySelector('meta[name="csrf-token"]');
         const csrfToken = (csrfMeta && csrfMeta.getAttribute("content")) || getCookie("news_csrf") || "";
+        const rawNewsId = manualClassifyBtn.getAttribute("data-news-id") || "";
+        const parsedNewsId = rawNewsId ? parseInt(rawNewsId, 10) : NaN;
         const response = await fetch("/manual-news/get-classify", {
           method: "POST",
           headers: {
@@ -186,11 +188,17 @@ document.addEventListener("DOMContentLoaded", () => {
             title,
             summary: summaryField ? summaryField.value : "",
             content: contentField ? contentField.value : "",
+            news_id: Number.isInteger(parsedNewsId) ? parsedNewsId : null,
           }),
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) {
-          throw new Error(payload.detail || payload.error || "Auto-classification failed.");
+          const errMsg =
+            (typeof payload.detail === "string" && payload.detail) ||
+            (typeof payload.error === "string" && payload.error) ||
+            (payload.error && typeof payload.error.message === "string" && payload.error.message) ||
+            "Auto-classification failed.";
+          throw new Error(errMsg);
         }
         if (payload.category_id != null) {
           categorySelect.value = String(payload.category_id);

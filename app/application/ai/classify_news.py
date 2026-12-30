@@ -42,8 +42,9 @@ class ClassifyNews:
         title: str,
         summary: str = "",
         content: str = "",
+        exclude_news_id: int | None = None,
     ) -> ClassifyManualResult:
-        """Classify an unsaved manual draft against configured categories."""
+        """Classify an unsaved or edited manual draft against configured categories."""
         with self._uow_factory() as uow:
             categories = uow.categories.list_all()
             draft_items = uow.news.list_drafts()
@@ -62,7 +63,10 @@ class ClassifyNews:
         featured_occupied = (
             featured_id is not None
             and len(all_category_inputs) > 1
-            and any(d.news.category_id == featured_id for d in draft_items)
+            and any(
+                d.news.category_id == featured_id and d.news.id != exclude_news_id
+                for d in draft_items
+            )
         )
         category_inputs = (
             [c for c in all_category_inputs if c.id != featured_id]
@@ -93,6 +97,7 @@ class ClassifyNews:
         *,
         news_ids: Sequence[int] | None = None,
         persist: bool = True,
+        preserve_existing_featured: bool = False,
     ) -> list[ClassificationResultItem]:
         """Classify draft news items and optionally persist category assignments."""
         with self._uow_factory() as uow:
@@ -124,12 +129,29 @@ class ClassifyNews:
                 for cat in categories
             ]
             featured_id = find_featured_category_id(category_inputs)
-
-            # Include any pre-existing 'Tiêu điểm' drafts so across ALL drafts
-            # on the curation board, 'Tiêu điểm' never accumulates > 1 article.
-            batch_news = list(selected_news)
             selected_ids = {item.id for item in selected_news}
-            if persist and featured_id is not None and news_ids is not None:
+            external_featured_exists = (
+                featured_id is not None
+                and any(
+                    draft.news.category_id == featured_id
+                    and draft.news.id not in selected_ids
+                    for draft in draft_items
+                )
+            )
+
+            batch_news = list(selected_news)
+            effective_categories = category_inputs
+            if preserve_existing_featured:
+                # Option A (FE News curation board): never touch or evict articles
+                # already placed in Templates, and if Templates already has a
+                # 'Tiêu điểm' article, exclude 'Tiêu điểm' from candidate categories.
+                if external_featured_exists and len(category_inputs) > 1:
+                    effective_categories = [
+                        c for c in category_inputs if c.id != featured_id
+                    ]
+            elif persist and featured_id is not None and news_ids is not None:
+                # Include any pre-existing 'Tiêu điểm' drafts so across ALL drafts
+                # on the curation board, 'Tiêu điểm' never accumulates > 1 article.
                 for draft in draft_items:
                     if (
                         draft.news.category_id == featured_id
@@ -147,13 +169,13 @@ class ClassifyNews:
                     )
                     for item in batch_news
                 ],
-                categories=category_inputs,
+                categories=effective_categories,
             )
             if persist and results:
                 assignments: dict[int, int | None] = {
                     item.id: item.category_id for item in results
                 }
-                if featured_id is not None:
+                if not preserve_existing_featured and featured_id is not None:
                     featured_winners = [
                         item.id for item in results if item.category_id == featured_id
                     ]

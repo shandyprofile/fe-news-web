@@ -16,6 +16,7 @@ from app.ai.contracts import (
     LLMRequestError,
     LLMTimeoutError,
 )
+from app.ai.crawl_errors import classify_llm_exception, redact_secrets
 from app.application.ai.classify_news import ClassifyNews
 from app.application.identity.principal import AuthenticatedPrincipal
 from app.application.news.manage_news import ManageNews
@@ -61,6 +62,7 @@ class _SyncDraftBoardRequest(BaseModel):
 class _ClassifyNewsRequest(BaseModel):
     news_ids: list[int] | None = None
     crawl_job_id: str | None = None
+    preserve_existing_featured: bool = False
 
 
 def _classify_uc(request: Request) -> ClassifyNews:
@@ -228,6 +230,11 @@ def fe_news_classify(
     verify_csrf_token(request, principal)
     crawl_job_id = payload.crawl_job_id if payload is not None else None
     requested_ids = payload.news_ids if payload is not None else None
+    preserve_featured = (
+        bool(payload.preserve_existing_featured)
+        if payload is not None and not crawl_job_id
+        else False
+    )
     manage_jobs = getattr(request.app.state, "manage_crawl_jobs", None)
 
     if crawl_job_id and manage_jobs is not None:
@@ -252,24 +259,48 @@ def fe_news_classify(
                     "results": [],
                 }
             )
+    elif requested_ids is not None and len(requested_ids) == 0:
+        return JSONResponse(
+            {
+                "status": "success",
+                "classification_status": None,
+                "results": [],
+            }
+        )
 
     try:
         results = _classify_uc(request).classify_drafts(
             news_ids=requested_ids,
             persist=True,
+            preserve_existing_featured=preserve_featured,
         )
     except ClassificationConfigurationError as exc:
+        clean_err, _ = redact_secrets(str(exc))
         if crawl_job_id and manage_jobs is not None:
-            manage_jobs.mark_classification_failed(crawl_job_id, error_message=str(exc))
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+            manage_jobs.mark_classification_failed(
+                crawl_job_id,
+                error_message=clean_err,
+                error_code=classify_llm_exception(exc),
+            )
+        return JSONResponse({"error": clean_err, "detail": clean_err}, status_code=503)
     except LLMTimeoutError as exc:
+        clean_err, _ = redact_secrets(str(exc))
         if crawl_job_id and manage_jobs is not None:
-            manage_jobs.mark_classification_failed(crawl_job_id, error_message=str(exc))
-        raise HTTPException(status_code=504, detail=str(exc)) from exc
+            manage_jobs.mark_classification_failed(
+                crawl_job_id,
+                error_message=clean_err,
+                error_code=classify_llm_exception(exc),
+            )
+        return JSONResponse({"error": clean_err, "detail": clean_err}, status_code=504)
     except (LLMRequestError, InvalidLLMResponseError) as exc:
+        clean_err, _ = redact_secrets(str(exc))
         if crawl_job_id and manage_jobs is not None:
-            manage_jobs.mark_classification_failed(crawl_job_id, error_message=str(exc))
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+            manage_jobs.mark_classification_failed(
+                crawl_job_id,
+                error_message=clean_err,
+                error_code=classify_llm_exception(exc),
+            )
+        return JSONResponse({"error": clean_err, "detail": clean_err}, status_code=502)
 
     serialized = [
         {

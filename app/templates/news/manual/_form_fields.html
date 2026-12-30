@@ -28,7 +28,7 @@
           </option>
         {% endfor %}
       </select>
-      <button id="btnClassifyNews" type="button" class="btn btn-primary btn-sm w-25" title="Auto-classify with AI">
+      <button id="btnClassifyNews" type="button" class="btn btn-primary btn-sm w-25" title="Auto-classify with AI" data-news-id="{{ news.id if news is defined and news else '' }}">
         <i class="bi bi-search"></i>
         Auto
       </button>

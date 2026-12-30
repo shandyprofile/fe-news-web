@@ -131,8 +131,17 @@
       success() {
         statusCompleted("Crawling, import, and classification completed.");
       },
-      error() {
-        statusCompleted("Crawling and import completed, but AI classification failed.");
+      error(xhr) {
+        const body = xhr && xhr.responseJSON;
+        const detail =
+          body &&
+          (typeof body.detail === "string"
+            ? body.detail
+            : typeof body.error === "string"
+              ? body.error
+              : "");
+        const suffix = detail ? ` (${detail})` : "";
+        statusCompleted(`Crawling and import completed, but AI classification failed${suffix}.`);
       },
     });
   }

@@ -186,12 +186,23 @@
     });
   }
 
-  function renderStoreArchive() {
-    const archive = $("#archiveList");
+  function getVisibleArchiveState() {
     const dateInput = document.getElementById("archiveDateFilter");
-    const descEl = document.getElementById("archiveDateFilterDesc");
     const selectedDate = dateInput ? dateInput.value : "";
     const windowRange = getScheduleWindow(selectedDate);
+    const items = windowRange
+      ? archiveList.filter((item) => {
+        const dt = parseItemDate(item.created_at);
+        return dt !== null && dt >= windowRange.start && dt <= windowRange.end;
+      })
+      : archiveList;
+    return { windowRange, items };
+  }
+
+  function renderStoreArchive() {
+    const archive = $("#archiveList");
+    const descEl = document.getElementById("archiveDateFilterDesc");
+    const { windowRange, items: filteredArchive } = getVisibleArchiveState();
 
     if (descEl) {
       if (windowRange) {
@@ -202,13 +213,6 @@
         descEl.textContent = `Displaying all stored articles.`;
       }
     }
-
-    const filteredArchive = windowRange
-      ? archiveList.filter((item) => {
-        const dt = parseItemDate(item.created_at);
-        return dt !== null && dt >= windowRange.start && dt <= windowRange.end;
-      })
-      : archiveList;
 
     archive.empty();
     if (!filteredArchive.length) {
@@ -515,7 +519,25 @@
     });
   }
 
+  function extractAjaxErrorMessage(xhr, fallback) {
+    const body = xhr && xhr.responseJSON;
+    if (body) {
+      if (typeof body.detail === "string" && body.detail.trim()) return body.detail;
+      if (typeof body.error === "string" && body.error.trim()) return body.error;
+      if (body.error && typeof body.error.message === "string" && body.error.message.trim()) {
+        return body.error.message;
+      }
+    }
+    return fallback;
+  }
+
   function classifyNews() {
+    const { items: visibleArchive } = getVisibleArchiveState();
+    if (!visibleArchive.length) {
+      alert("No stored articles in the current filter to classify.");
+      return;
+    }
+
     const $btn = $("#btnClassifyNews");
     const originalHtml = $btn.html();
     $btn.prop("disabled", true).text("Classifying...");
@@ -523,15 +545,15 @@
       url: "/fe-news/classify",
       method: "POST",
       contentType: "application/json",
-      data: JSON.stringify({}),
+      data: JSON.stringify({
+        news_ids: visibleArchive.map((item) => item.id),
+        preserve_existing_featured: true,
+      }),
       success: function () {
         location.href = "/fe-news";
       },
       error: function (xhr) {
-        const msg =
-          (xhr.responseJSON && (xhr.responseJSON.detail || xhr.responseJSON.error)) ||
-          "Auto-classification failed.";
-        alert(msg);
+        alert(extractAjaxErrorMessage(xhr, "Auto-classification failed."));
       },
       complete: function () {
         $btn.prop("disabled", false).html(originalHtml);

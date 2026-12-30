@@ -18,11 +18,29 @@ from app.ai.contracts import (
     LLMRequestError,
     LLMTimeoutError,
 )
+from app.ai.crawl_errors import redact_secrets
 
 logger = logging.getLogger(__name__)
 _TRANSIENT_HTTP_CODES = frozenset({429, 500, 502, 503, 504})
 _RETRY_TEXT_PATTERN = re.compile(r"try again in ([\d.]+)(ms|s)", re.IGNORECASE)
 _MAX_RETRY_SLEEP_SECONDS = 30.0
+
+
+def _extract_safe_error_detail(error_body: str) -> str:
+    """Extract and sanitize a concise error message from an OpenAI HTTP error body."""
+    if not error_body:
+        return ""
+    raw_msg = error_body
+    try:
+        parsed = json.loads(error_body)
+        if isinstance(parsed, dict):
+            err_obj = parsed.get("error")
+            if isinstance(err_obj, dict) and err_obj.get("message"):
+                raw_msg = str(err_obj["message"])
+    except (ValueError, TypeError):
+        raw_msg = error_body
+    cleaned, _ = redact_secrets(raw_msg.replace("\n", " ").strip())
+    return cleaned[:180]
 
 
 def _parse_retry_delay(
@@ -146,9 +164,13 @@ class OpenAIChatClient:
                     )
                     self._sleep_fn(delay)
                     continue
+                safe_detail = _extract_safe_error_detail(err_text)
                 if exc.code in {401, 403}:
+                    logger.warning("OpenAI authentication failed (HTTP %d): %s", exc.code, safe_detail)
                     raise LLMRequestError(f"LLM authentication failed with HTTP {exc.code}.") from exc
-                raise LLMRequestError(f"LLM service returned HTTP {exc.code}.") from exc
+                logger.warning("OpenAI request failed (HTTP %d): %s", exc.code, safe_detail)
+                suffix = f": {safe_detail}" if safe_detail else "."
+                raise LLMRequestError(f"LLM service returned HTTP {exc.code}{suffix}") from exc
             except urllib_error.URLError as exc:
                 if isinstance(exc.reason, (TimeoutError, socket.timeout)):
                     if attempt + 1 >= total_attempts:
