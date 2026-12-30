@@ -454,15 +454,31 @@ def classify_articles_parallel(
             cancel_event=cancel_event,
         )
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = [pool.submit(_job, i, s) for i, s in enumerate(shots)]
-        try:
-            for fut in concurrent.futures.as_completed(futures):
+    if not shots:
+        return []
+
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=max_workers)
+    futures = [pool.submit(_job, i, s) for i, s in enumerate(shots)]
+    pending: set[concurrent.futures.Future] = set(futures)
+    try:
+        while pending:
+            if cancel_event is not None and cancel_event.is_set():
+                raise CrawlCancelledError()
+            done, pending = concurrent.futures.wait(
+                pending,
+                timeout=0.25,
+                return_when=concurrent.futures.FIRST_COMPLETED,
+            )
+            for fut in done:
                 idx, result = fut.result()
                 results[idx] = result
-        except (CrawlCancelledError, BudgetExceeded, OpenAICallError):
-            for pending in futures:
-                pending.cancel()
-            raise
+    except (CrawlCancelledError, BudgetExceeded, OpenAICallError):
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    except BaseException:
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    else:
+        pool.shutdown(wait=True)
 
     return [r for r in results if r is not None]

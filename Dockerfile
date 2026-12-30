@@ -7,6 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     PATH="/opt/venv/bin:$PATH"
 
 COPY --from=uvbin /uv /uvx /bin/
@@ -15,14 +16,15 @@ WORKDIR /app
 
 RUN groupadd --system appuser \
     && useradd --system --gid appuser --home-dir /app appuser \
-    && mkdir -p /app/data /app/uploads /app/logs \
+    && mkdir -p /app/data /app/uploads /app/logs /ms-playwright \
     && chown -R appuser:appuser /app
 
 COPY pyproject.toml uv.lock ./
 COPY app ./app
 COPY config ./config
 RUN uv sync --locked --no-dev \
-    && /opt/venv/bin/playwright install chromium --with-deps || true
+    && (/opt/venv/bin/playwright install chromium --with-deps || true) \
+    && chmod -R a+rx /ms-playwright
 
 COPY alembic.ini ./
 COPY alembic ./alembic

@@ -78,6 +78,7 @@ class CrawlJobWorker:
         self._cancel_events: dict[str, threading.Event] = {}
         self._done_events: dict[str, threading.Event] = {}
         self._active_log_files: dict[str, str] = {}
+        self._forced_cancel_timeout_sec: float = 2.5
 
     @staticmethod
     def _job_trigger(job: CrawlJob) -> str:
@@ -223,8 +224,20 @@ class CrawlJobWorker:
         """Push a persisted job ID onto the worker queue."""
         self._queue.put(job_id)
 
+    def _spawn_replacement_worker_thread(self) -> None:
+        """Detach a hung worker thread after forced cancel and start a fresh consumer."""
+        with self._lock:
+            if self._stop_event.is_set():
+                return
+            self._worker_thread = threading.Thread(
+                target=self._worker_loop,
+                name="crawl-job-worker",
+                daemon=True,
+            )
+            self._worker_thread.start()
+
     def request_cancel(self, job_id: str | None = None) -> CrawlJob | None:
-        """Signal an active or queued crawl job to stop and return its latest snapshot."""
+        """Signal an active or queued crawl job to stop and guarantee transition to CANCELLED."""
         with self._uow_factory() as uow:
             job = (
                 uow.crawl_jobs.get_by_id(job_id)
@@ -242,30 +255,31 @@ class CrawlJobWorker:
 
             if cancel_ev is not None:
                 cancel_ev.set()
-                stop_line = format_crawl_log(
-                    level="WARN",
-                    trigger=trigger,
-                    code="JOB-STOP",
-                    message=f"Stop requested by administrator for crawl job {job.id}",
-                )
-                logger.warning(
-                    "%s",
-                    format_server_crawl_log(
-                        job_id=job.id,
-                        step="STOPPING",
+                if (job.current_step or "").lower() != "stopping":
+                    stop_line = format_crawl_log(
                         level="WARN",
                         trigger=trigger,
                         code="JOB-STOP",
-                        message="Stop requested by administrator",
-                    ),
-                )
-                uow.crawl_jobs.append_progress(
-                    job.id,
-                    current_step="Stopping",
-                    log_lines=[stop_line],
-                )
-                uow.commit()
-                self._write_session_log(log_file, [stop_line])
+                        message=f"Stop requested by administrator for crawl job {job.id}",
+                    )
+                    logger.warning(
+                        "%s",
+                        format_server_crawl_log(
+                            job_id=job.id,
+                            step="STOPPING",
+                            level="WARN",
+                            trigger=trigger,
+                            code="JOB-STOP",
+                            message="Stop requested by administrator",
+                        ),
+                    )
+                    uow.crawl_jobs.append_progress(
+                        job.id,
+                        current_step="Stopping",
+                        log_lines=[stop_line],
+                    )
+                    uow.commit()
+                    self._write_session_log(log_file, [stop_line])
             else:
                 stop_line = format_crawl_log(
                     level="WARN",
@@ -282,8 +296,48 @@ class CrawlJobWorker:
                 self._write_session_log(log_file, [stop_line])
                 return cancelled
 
-        if done_ev is not None:
-            done_ev.wait(timeout=1.5)
+        finished_in_time = (
+            done_ev.wait(timeout=self._forced_cancel_timeout_sec)
+            if done_ev is not None
+            else True
+        )
+
+        if not finished_in_time:
+            # Fail-safe: worker thread is blocked in an uninterruptible I/O call.
+            # Force-finalize the job as CANCELLED and spawn a fresh worker consumer
+            # so the dashboard and subsequent crawl jobs are never deadlocked.
+            forced_line = format_crawl_log(
+                level="WARN",
+                trigger=trigger,
+                code="JOB-STOP",
+                message=f"Crawl job {job.id} stopped by administrator",
+            )
+            logger.warning(
+                "%s",
+                format_server_crawl_log(
+                    job_id=job.id,
+                    step="CANCELLED",
+                    level="WARN",
+                    trigger=trigger,
+                    code="JOB-STOP",
+                    message=f"Force-cancelled unresponsive crawl job {job.id}",
+                ),
+            )
+            with self._cancel_lock:
+                self._cancel_events.pop(job.id, None)
+                self._done_events.pop(job.id, None)
+                self._active_log_files.pop(job.id, None)
+            with self._uow_factory() as uow:
+                current = uow.crawl_jobs.get_by_id(job.id)
+                if current is not None and current.status != CrawlJobStatus.CANCELLED.value:
+                    uow.crawl_jobs.mark_cancelled(
+                        job.id,
+                        current_step="Cancelled",
+                        log_lines=[forced_line],
+                    )
+                    uow.commit()
+                    self._write_session_log(log_file, [forced_line])
+            self._spawn_replacement_worker_thread()
 
         with self._uow_factory() as uow:
             return uow.crawl_jobs.get_by_id(job.id)
@@ -300,6 +354,11 @@ class CrawlJobWorker:
         """Return the currently active HH:MM schedule."""
         return self._time_schedule
 
+    @property
+    def is_stopping(self) -> bool:
+        """Return True once worker shutdown has been signaled."""
+        return self._stop_event.is_set()
+
     def _load_schedule_setting(self) -> None:
         try:
             with self._uow_factory() as uow:
@@ -311,7 +370,8 @@ class CrawlJobWorker:
             logger.warning("Failed to load timeSchedule setting; using default %s", self._time_schedule)
 
     def _worker_loop(self) -> None:
-        while not self._stop_event.is_set():
+        this_thread = threading.current_thread()
+        while not self._stop_event.is_set() and self._worker_thread is this_thread:
             try:
                 job_id = self._queue.get(timeout=0.5)
             except queue.Empty:
@@ -381,6 +441,8 @@ class CrawlJobWorker:
             )
 
             def _on_progress(message: str, step: str | None, pct: int | None) -> None:
+                if cancel_event.is_set():
+                    raise CrawlCancelledError()
                 formatted_line = ""
                 if message:
                     formatted_line = (
@@ -453,27 +515,34 @@ class CrawlJobWorker:
                     code="JOB-STOP",
                     message=f"Crawl job {job_id} stopped by administrator",
                 )
-                logger.info(
-                    "%s",
-                    format_server_crawl_log(
-                        job_id=job_id,
-                        step="CANCELLED",
-                        level="WARN",
-                        trigger=trigger,
-                        code="JOB-STOP",
-                        message=f"Crawl job {job_id} stopped by administrator",
-                    ),
-                )
+                wrote_cancel = False
                 with self._uow_factory() as uow:
-                    uow.crawl_jobs.mark_cancelled(
-                        job_id,
-                        current_step="Cancelled",
-                        log_lines=[cancel_line],
+                    current = uow.crawl_jobs.get_by_id(job_id)
+                    if current is not None and current.status != CrawlJobStatus.CANCELLED.value:
+                        uow.crawl_jobs.mark_cancelled(
+                            job_id,
+                            current_step="Cancelled",
+                            log_lines=[cancel_line],
+                        )
+                        uow.commit()
+                        wrote_cancel = True
+                if wrote_cancel:
+                    logger.info(
+                        "%s",
+                        format_server_crawl_log(
+                            job_id=job_id,
+                            step="CANCELLED",
+                            level="WARN",
+                            trigger=trigger,
+                            code="JOB-STOP",
+                            message=f"Crawl job {job_id} stopped by administrator",
+                        ),
                     )
-                    uow.commit()
-                self._write_session_log(log_file, [cancel_line])
+                    self._write_session_log(log_file, [cancel_line])
                 return
             except CrawlPipelineError as exc:
+                if cancel_event.is_set():
+                    return
                 std_code = normalize_pipeline_error_code(exc.code)
                 clean_msg, was_red = redact_secrets(str(exc))
                 err_lines: list[str] = []
@@ -494,28 +563,35 @@ class CrawlJobWorker:
                         message=clean_msg,
                     )
                 )
-                logger.warning(
-                    "%s",
-                    format_server_crawl_log(
-                        job_id=job_id,
-                        step="FAILED",
-                        level="ERROR",
-                        trigger=trigger,
-                        code=std_code,
-                        message=clean_msg,
-                    ),
-                )
+                wrote_fail = False
                 with self._uow_factory() as uow:
-                    uow.crawl_jobs.mark_failed(
-                        job_id,
-                        error_code=std_code,
-                        error_message=clean_msg,
-                        log_lines=err_lines,
+                    current = uow.crawl_jobs.get_by_id(job_id)
+                    if current is not None and current.status != CrawlJobStatus.CANCELLED.value:
+                        uow.crawl_jobs.mark_failed(
+                            job_id,
+                            error_code=std_code,
+                            error_message=clean_msg,
+                            log_lines=err_lines,
+                        )
+                        uow.commit()
+                        wrote_fail = True
+                if wrote_fail:
+                    logger.warning(
+                        "%s",
+                        format_server_crawl_log(
+                            job_id=job_id,
+                            step="FAILED",
+                            level="ERROR",
+                            trigger=trigger,
+                            code=std_code,
+                            message=clean_msg,
+                        ),
                     )
-                    uow.commit()
-                self._write_session_log(log_file, err_lines)
+                    self._write_session_log(log_file, err_lines)
                 return
             except Exception as exc:
+                if cancel_event.is_set():
+                    return
                 clean_msg, _ = redact_secrets(f"Unexpected pipeline error ({type(exc).__name__}): {exc}")
                 err_line = format_crawl_log(
                     level="ERROR",
@@ -523,16 +599,24 @@ class CrawlJobWorker:
                     code="BIZ-006",
                     message=clean_msg[:220],
                 )
-                logger.exception("Unexpected error while executing crawl job %s", job_id)
+                wrote_err = False
                 with self._uow_factory() as uow:
-                    uow.crawl_jobs.mark_failed(
-                        job_id,
-                        error_code="BIZ-006",
-                        error_message="Crawl pipeline failed unexpectedly.",
-                        log_lines=[err_line],
-                    )
-                    uow.commit()
-                self._write_session_log(log_file, [err_line])
+                    current = uow.crawl_jobs.get_by_id(job_id)
+                    if current is not None and current.status != CrawlJobStatus.CANCELLED.value:
+                        uow.crawl_jobs.mark_failed(
+                            job_id,
+                            error_code="BIZ-006",
+                            error_message="Crawl pipeline failed unexpectedly.",
+                            log_lines=[err_line],
+                        )
+                        uow.commit()
+                        wrote_err = True
+                if wrote_err:
+                    logger.exception("Unexpected error while executing crawl job %s", job_id)
+                    self._write_session_log(log_file, [err_line])
+                return
+
+            if cancel_event.is_set():
                 return
 
             should_classify = bool(created_ids and self._classify_news is not None and not cancel_event.is_set())
@@ -545,21 +629,28 @@ class CrawlJobWorker:
                 message=f"Crawl job {job_id} completed successfully",
                 imported=len(created_ids),
             )
+            wrote_done = False
             with self._uow_factory() as uow:
-                uow.crawl_jobs.mark_completed(
-                    job_id,
-                    result=result,
-                    current_step="Completed",
-                    progress_pct=100,
-                    log_lines=[done_line],
-                )
-                if should_classify:
-                    claimed_classification = uow.crawl_jobs.try_start_classification(job_id)
-                    if claimed_classification:
-                        refreshed = uow.crawl_jobs.get_by_id(job_id)
-                        if refreshed is not None and refreshed.progress_logs:
-                            cls_started_line = refreshed.progress_logs[-1]
-                uow.commit()
+                current = uow.crawl_jobs.get_by_id(job_id)
+                if current is not None and current.status != CrawlJobStatus.CANCELLED.value:
+                    uow.crawl_jobs.mark_completed(
+                        job_id,
+                        result=result,
+                        current_step="Completed",
+                        progress_pct=100,
+                        log_lines=[done_line],
+                    )
+                    if should_classify:
+                        claimed_classification = uow.crawl_jobs.try_start_classification(job_id)
+                        if claimed_classification:
+                            refreshed = uow.crawl_jobs.get_by_id(job_id)
+                            if refreshed is not None and refreshed.progress_logs:
+                                cls_started_line = refreshed.progress_logs[-1]
+                    uow.commit()
+                    wrote_done = True
+
+            if not wrote_done:
+                return
 
             completion_lines = [done_line]
             if cls_started_line:

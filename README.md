@@ -16,6 +16,7 @@ cp .env.example .env
 ```
 
 Key environment variables:
+
 - `AUTH_SIGNING_SECRET`: Secret key for HS256 JWT signing (**minimum 32 bytes**). Leave blank to disable login.
 - `DATABASE_URL`: SQLite connection URL (default: `sqlite:///./data/crawler.db`).
 - `DATABASE_CREATE_IF_MISSING`: Set `false` when attaching an existing database.
@@ -29,7 +30,7 @@ Apply database migrations (if needed):
 
 ```bash
 alembic upgrade head
-``` 
+```
 
 Start the development server:
 
@@ -39,8 +40,8 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 3000 --env-file .env
 
 ## Running with Docker Compose
 
-```bash 
-docker compose up --build
+```bash
+docker compose up --build -d
 ```
 
 Health check endpoint: `GET /api/v1/health`

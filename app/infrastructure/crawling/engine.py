@@ -106,7 +106,7 @@ def _save_report(report_dir: Path, filename: str, payload: dict[str, Any]) -> No
 
 
 def _check_cancelled(cancel_event: threading.Event | None) -> None:
-    if cancel_event is not None and cancel_event.is_set():
+    if cancel_event is not None and cancel_event.is_set():  
         raise CrawlCancelledError()
 
 
@@ -756,75 +756,92 @@ def run_crawl_engine(
     )
 
     if web_sources:
-        harvester = ListingHarvester(
-            viewport_width=viewport_width,
-            viewport_height=viewport_height,
-            headless=headless,
-            max_tabs=max_tabs,
-            wait_sec=wait_sec,
-            screenshot_dir=str(job_dir / "tmp" / "outputs" / "screenshots"),
-            image_dir=str(job_dir / "tmp" / "outputs" / "images"),
-        )
+        harvester: ListingHarvester | None = None
         try:
-            for idx, source in enumerate(web_sources, 1):
-                _check_cancelled(cancel_event)
-                slug = str(source.get("slug") or f"src_{idx:02d}")
-                listing_url = str(source["url"])
-                sm_urls = source.get("sitemap_urls") or (
-                    [source["sitemap_url"]] if source.get("sitemap_url") else None
-                )
-                try:
-                    _run_listing_source(
-                        listing_url=listing_url,
-                        slug=slug,
-                        window_start=window_start,
-                        window_end=window_end,
-                        window_desc=window_desc,
-                        summarization_prompt=summarization_prompt,
-                        classification_prompt_path=str(cls_prompt_path),
-                        pipeline_config=pipeline_config,
-                        llm_model=llm_model,
-                        api_key=api_key,
-                        harvester=harvester,
-                        summary_manager=summary_manager,
-                        report_dir=report_dir,
-                        max_articles=max_articles,
-                        max_pages=int(source.get("max_pages", max_pages)),
-                        seen_cache=seen_cache,
-                        use_cache=use_cache,
-                        sitemap_urls=sm_urls,
-                        pagination_pattern=source.get("pagination_pattern"),
-                        article_path_hints=source.get("article_path_hints"),
-                        root_slug_articles=source.get("root_slug_articles"),
-                        cost_tracker=cost_tracker,
-                        log_event=_log_event,
-                        cancel_event=cancel_event,
+            harvester = ListingHarvester(
+                viewport_width=viewport_width,
+                viewport_height=viewport_height,
+                headless=headless,
+                max_tabs=max_tabs,
+                wait_sec=wait_sec,
+                screenshot_dir=str(job_dir / "tmp" / "outputs" / "screenshots"),
+                image_dir=str(job_dir / "tmp" / "outputs" / "images"),
+                cancel_event=cancel_event,
+            )
+        except CrawlCancelledError:
+            raise
+        except Exception as exc:
+            web_code, reason = classify_web_exception(exc)
+            _log_event(
+                "ERROR",
+                web_code,
+                "Headless browser initialization failed, skipping web sources",
+                step="init",
+                reason=reason,
+            )
+            harvester = None
+
+        if harvester is not None:
+            try:
+                for idx, source in enumerate(web_sources, 1):
+                    _check_cancelled(cancel_event)
+                    slug = str(source.get("slug") or f"src_{idx:02d}")
+                    listing_url = str(source["url"])
+                    sm_urls = source.get("sitemap_urls") or (
+                        [source["sitemap_url"]] if source.get("sitemap_url") else None
                     )
-                except CrawlCancelledError:
-                    raise
-                except BudgetExceeded as exc:
-                    _log_event("ERROR", "SEC-001", str(exc), step="summarization", site=slug)
-                    raise CrawlPipelineError(str(exc), code="SEC-001") from exc
-                except OpenAICallError as exc:
-                    if exc.fatal:
-                        _log_event("ERROR", exc.code, str(exc), step="summarization", site=slug, model=llm_model)
+                    try:
+                        _run_listing_source(
+                            listing_url=listing_url,
+                            slug=slug,
+                            window_start=window_start,
+                            window_end=window_end,
+                            window_desc=window_desc,
+                            summarization_prompt=summarization_prompt,
+                            classification_prompt_path=str(cls_prompt_path),
+                            pipeline_config=pipeline_config,
+                            llm_model=llm_model,
+                            api_key=api_key,
+                            harvester=harvester,
+                            summary_manager=summary_manager,
+                            report_dir=report_dir,
+                            max_articles=max_articles,
+                            max_pages=int(source.get("max_pages", max_pages)),
+                            seen_cache=seen_cache,
+                            use_cache=use_cache,
+                            sitemap_urls=sm_urls,
+                            pagination_pattern=source.get("pagination_pattern"),
+                            article_path_hints=source.get("article_path_hints"),
+                            root_slug_articles=source.get("root_slug_articles"),
+                            cost_tracker=cost_tracker,
+                            log_event=_log_event,
+                            cancel_event=cancel_event,
+                        )
+                    except CrawlCancelledError:
                         raise
-                    _log_event("WARN", exc.code, str(exc), step="summarization", site=slug)
-                except CrawlPipelineError:
-                    raise
-                except Exception as exc:
-                    web_code, reason = classify_web_exception(exc)
-                    _log_event(
-                        "ERROR",
-                        web_code,
-                        "Web source collection failed",
-                        step="discovery",
-                        site=slug,
-                        url=listing_url,
-                        reason=reason,
-                    )
-        finally:
-            harvester.close()
+                    except BudgetExceeded as exc:
+                        _log_event("ERROR", "SEC-001", str(exc), step="summarization", site=slug)
+                        raise CrawlPipelineError(str(exc), code="SEC-001") from exc
+                    except OpenAICallError as exc:
+                        if exc.fatal:
+                            _log_event("ERROR", exc.code, str(exc), step="summarization", site=slug, model=llm_model)
+                            raise
+                        _log_event("WARN", exc.code, str(exc), step="summarization", site=slug)
+                    except CrawlPipelineError:
+                        raise
+                    except Exception as exc:
+                        web_code, reason = classify_web_exception(exc)
+                        _log_event(
+                            "ERROR",
+                            web_code,
+                            "Web source collection failed",
+                            step="discovery",
+                            site=slug,
+                            url=listing_url,
+                            reason=reason,
+                        )
+            finally:
+                harvester.close()
 
     for source in rss_sources:
         _check_cancelled(cancel_event)

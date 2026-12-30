@@ -190,13 +190,7 @@ def list_crawl_jobs(
     return CrawlJobListResponse(jobs=[_to_detail_response(job) for job in jobs])
 
 
-@router.get("/active", response_model=CrawlJobSyncResponse)
-def get_active_or_latest_crawl_job(
-    request: Request,
-    _: Annotated[AuthenticatedPrincipal, Depends(require_admin)],
-) -> CrawlJobSyncResponse:
-    """Return the currently active crawl job, or the most recent job when idle."""
-    use_case = _jobs_uc(request)
+def _build_sync_snapshot(use_case: ManageCrawlJobs) -> CrawlJobSyncResponse:
     active_job = use_case.get_active_job()
     if active_job is not None:
         return CrawlJobSyncResponse(
@@ -214,6 +208,84 @@ def get_active_or_latest_crawl_job(
             events_url=None,
         )
     return CrawlJobSyncResponse(active=False, job=None)
+
+
+@router.get("/active", response_model=CrawlJobSyncResponse)
+def get_active_or_latest_crawl_job(
+    request: Request,
+    _: Annotated[AuthenticatedPrincipal, Depends(require_admin)],
+) -> CrawlJobSyncResponse:
+    """Return the currently active crawl job, or the most recent job when idle."""
+    return _build_sync_snapshot(_jobs_uc(request))
+
+
+@router.get("/events")
+async def stream_global_crawl_events(
+    request: Request,
+    _: Annotated[AuthenticatedPrincipal, Depends(require_admin)],
+    once: bool = Query(default=False),
+) -> StreamingResponse:
+    """Single long-lived Admin SSE stream for both manual and scheduled crawl jobs."""
+    use_case = _jobs_uc(request)
+    worker = getattr(request.app.state, "crawl_job_worker", None)
+
+    async def _global_stream():
+        yield "retry: 3000\n\n"
+        last_signature: tuple[Any, ...] | None = None
+        ticks_since_emit = 0
+        while True:
+            if worker is not None and getattr(worker, "is_stopping", False):
+                break
+            if await request.is_disconnected():
+                break
+
+            snapshot = await asyncio.to_thread(_build_sync_snapshot, use_case)
+            job = snapshot.job
+            signature = (
+                snapshot.active,
+                job.id if job else None,
+                job.status if job else None,
+                job.current_step if job else None,
+                job.progress_pct if job else 0,
+                len(job.progress_logs) if job else 0,
+                job.classification_status if job else None,
+            )
+            if signature != last_signature:
+                payload_json = json.dumps(
+                    snapshot.model_dump(mode="json"),
+                    ensure_ascii=False,
+                )
+                yield f"data: {payload_json}\n\n"
+                last_signature = signature
+                ticks_since_emit = 0
+                if once:
+                    break
+            elif ticks_since_emit >= 30:
+                yield ": keep-alive\n\n"
+                ticks_since_emit = 0
+
+            sleep_steps = 1 if snapshot.active else 2
+            disconnected = False
+            for _ in range(sleep_steps):
+                await asyncio.sleep(0.5)
+                ticks_since_emit += 1
+                if (
+                    (worker is not None and getattr(worker, "is_stopping", False))
+                    or await request.is_disconnected()
+                ):
+                    disconnected = True
+                    break
+            if disconnected:
+                break
+
+    return StreamingResponse(
+        _global_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.post("/stop", response_model=CrawlJobDetailResponse)

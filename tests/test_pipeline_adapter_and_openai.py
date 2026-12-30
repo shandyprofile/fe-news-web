@@ -438,3 +438,17 @@ def test_standardized_crawl_log_redaction_and_openai_error_taxonomy(tmp_path: Pa
     assert saved_items[0]["title"] == "Valid FPT News"
     assert "Summary unavailable" not in saved_items[0]["content"]
     assert any("[WARN-MANUAL] [OUT-001]" in line for line in events)
+
+
+def test_listing_harvester_init_failure_does_not_deadlock(tmp_path: Path) -> None:
+    from app.infrastructure.crawling.listing_harvester import ListingHarvester
+
+    async def _boom(self) -> None:
+        raise RuntimeError("Chromium executable missing in container")
+
+    with patch.object(ListingHarvester, "_init_browser", _boom):
+        with pytest.raises(RuntimeError, match="Headless Chromium initialization failed"):
+            ListingHarvester(
+                screenshot_dir=str(tmp_path / "shots"),
+                image_dir=str(tmp_path / "imgs"),
+            )

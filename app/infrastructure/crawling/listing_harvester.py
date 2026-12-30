@@ -11,13 +11,17 @@ decides which articles survive into summarization.
 
 import asyncio
 import base64
+import concurrent.futures
 import os
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urljoin, urlparse
+
+from app.ai.crawl_errors import CrawlCancelledError
 
 
 ARTICLE_PATH_HINTS = (
@@ -243,6 +247,7 @@ class ListingHarvester:
         image_dir: str = "./tmp/outputs/images",
         images_per_article: int = 2,
         min_image_dim: int = 200,
+        cancel_event: Optional[threading.Event] = None,
     ):
         self.viewport_width = viewport_width
         self.viewport_height = viewport_height
@@ -266,81 +271,193 @@ class ListingHarvester:
         self._browser = None
         self._context = None
         self._playwright = None
+        self._cancel_event = cancel_event
+        self._init_error: Optional[BaseException] = None
+        self._closed = False
         self._ready = threading.Event()
         self._thread = threading.Thread(target=self._run_loop, daemon=True)
         self._thread.start()
-        self._ready.wait(timeout=30)
+
+        deadline = time.monotonic() + 30.0
+        while not self._ready.is_set():
+            if self._cancel_event is not None and self._cancel_event.is_set():
+                self.close()
+                raise CrawlCancelledError()
+            if not self._thread.is_alive() and not self._ready.is_set():
+                break
+            if time.monotonic() >= deadline:
+                break
+            self._ready.wait(timeout=0.25)
+
+        if not self._ready.is_set():
+            self.close()
+            raise RuntimeError("Timed out initializing headless Chromium browser (30s).")
+        if self._init_error is not None:
+            err = self._init_error
+            self.close()
+            raise RuntimeError(f"Headless Chromium initialization failed: {err}") from err
 
     def _run_loop(self):
         self._loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self._loop)
-        self._loop.run_until_complete(self._init_browser())
+        try:
+            self._loop.run_until_complete(self._init_browser())
+        except BaseException as exc:
+            self._init_error = exc
+            self._ready.set()
+            try:
+                self._loop.close()
+            except Exception:
+                pass
+            return
         self._ready.set()
-        self._loop.run_forever()
+        try:
+            self._loop.run_forever()
+        finally:
+            try:
+                self._loop.close()
+            except Exception:
+                pass
 
     async def _init_browser(self):
-        use_patchright = False
+        launch_args = [
+            '--disable-blink-features=AutomationControlled',
+            '--disable-dev-shm-usage',
+            '--no-sandbox',
+        ]
         if os.getenv("USE_PATCHRIGHT", "true").lower() in ("1", "true", "yes"):
             try:
-                from patchright.async_api import async_playwright as _ap
-                use_patchright = True
-            except ImportError:
-                from playwright.async_api import async_playwright as _ap
-        else:
-            from playwright.async_api import async_playwright as _ap
-        self._playwright = await _ap().start()
+                from patchright.async_api import async_playwright as _patch_ap
 
-        if use_patchright:
-            self._browser = await self._playwright.chromium.launch(headless=self.headless)
-            self._context = await self._browser.new_context(
-                viewport={"width": self.viewport_width, "height": self.viewport_height},
-                locale="en-US",
-            )
-        else:
-            self._browser = await self._playwright.chromium.launch(
-                headless=self.headless,
-                args=[
-                    '--disable-blink-features=AutomationControlled',
-                    '--disable-dev-shm-usage',
-                    '--no-sandbox',
-                ],
-            )
-            self._context = await self._browser.new_context(
-                viewport={"width": self.viewport_width, "height": self.viewport_height},
-                user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                locale='en-US',
-            )
-            try:
-                from playwright_stealth import Stealth
-                await Stealth().apply_stealth_async(self._context)
-            except Exception:
+                pw = await _patch_ap().start()
+                try:
+                    browser = await pw.chromium.launch(headless=self.headless, args=launch_args)
+                    context = await browser.new_context(
+                        viewport={"width": self.viewport_width, "height": self.viewport_height},
+                        locale="en-US",
+                    )
+                    self._playwright = pw
+                    self._browser = browser
+                    self._context = context
+                    return
+                except Exception:
+                    try:
+                        await pw.stop()
+                    except Exception:
+                        pass
+            except ImportError:
                 pass
 
-    def _submit(self, coro):
-        return asyncio.run_coroutine_threadsafe(coro, self._loop).result()
+        from playwright.async_api import async_playwright as _ap
+
+        self._playwright = await _ap().start()
+        self._browser = await self._playwright.chromium.launch(
+            headless=self.headless,
+            args=launch_args,
+        )
+        self._context = await self._browser.new_context(
+            viewport={"width": self.viewport_width, "height": self.viewport_height},
+            user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            locale='en-US',
+        )
+        try:
+            from playwright_stealth import Stealth
+            await Stealth().apply_stealth_async(self._context)
+        except Exception:
+            pass
+
+    def _abort_browser_async(self) -> None:
+        """Schedule non-blocking browser teardown on the worker loop to interrupt in-flight navigations."""
+        loop = self._loop
+        if loop is None or not self._thread.is_alive():
+            return
+
+        async def _force_close():
+            if self._context is not None:
+                try:
+                    await self._context.close()
+                except Exception:
+                    pass
+            if self._browser is not None:
+                try:
+                    await self._browser.close()
+                except Exception:
+                    pass
+
+        try:
+            asyncio.run_coroutine_threadsafe(_force_close(), loop)
+        except Exception:
+            pass
+
+    def _submit(self, coro, *, timeout: float = 180.0):
+        if self._cancel_event is not None and self._cancel_event.is_set():
+            coro.close()
+            raise CrawlCancelledError()
+        if self._closed or self._loop is None or not self._thread.is_alive():
+            coro.close()
+            raise RuntimeError("Headless browser worker loop is not running.")
+
+        try:
+            fut = asyncio.run_coroutine_threadsafe(coro, self._loop)
+        except Exception:
+            coro.close()
+            raise
+
+        deadline = time.monotonic() + timeout if timeout > 0 else None
+        while True:
+            if self._cancel_event is not None and self._cancel_event.is_set():
+                fut.cancel()
+                self._abort_browser_async()
+                raise CrawlCancelledError()
+            if not self._thread.is_alive() and not fut.done():
+                fut.cancel()
+                raise RuntimeError("Headless browser worker loop terminated unexpectedly.")
+            try:
+                return fut.result(timeout=0.25)
+            except concurrent.futures.TimeoutError:
+                if deadline is not None and time.monotonic() >= deadline:
+                    fut.cancel()
+                    raise TimeoutError(f"Browser operation timed out after {timeout:.0f}s.")
+                continue
 
     def close(self):
+        self._closed = True
+        loop = self._loop
+        if loop is None or loop.is_closed() or not self._thread.is_alive():
+            return
+
         async def _shutdown():
+            if self._context is not None:
+                try:
+                    await self._context.close()
+                except Exception:
+                    pass
+            if self._browser is not None:
+                try:
+                    await self._browser.close()
+                except Exception:
+                    pass
+            if self._playwright is not None:
+                try:
+                    await self._playwright.stop()
+                except Exception:
+                    pass
+
+        shutdown_coro = _shutdown()
+        try:
+            fut = asyncio.run_coroutine_threadsafe(shutdown_coro, loop)
+        except Exception:
+            shutdown_coro.close()
+        else:
             try:
-                await self._context.close()
-            except Exception:
-                pass
-            try:
-                await self._browser.close()
-            except Exception:
-                pass
-            try:
-                await self._playwright.stop()
+                fut.result(timeout=2.0)
             except Exception:
                 pass
         try:
-            self._submit(_shutdown())
+            loop.call_soon_threadsafe(loop.stop)
         except Exception:
             pass
-        try:
-            self._loop.call_soon_threadsafe(self._loop.stop)
-        except Exception:
-            pass
+        self._thread.join(timeout=1.0)
 
     _primed_hosts: set = None   # set[str] — hosts we've solved Cloudflare on
 

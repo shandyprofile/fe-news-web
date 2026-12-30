@@ -204,26 +204,18 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Admin-only live crawl monitor (rendered only when #navCrawlingLink is present for Admin role)
+  // Admin-only live crawl monitor (single persistent SSE stream — zero polling requests)
   const navCrawlingLink = document.getElementById("navCrawlingLink");
   const navCrawlingBadge = document.getElementById("navCrawlingBadge");
   if (navCrawlingLink) {
     const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
-    const isCrawlingPage = window.location.pathname.startsWith("/crawling");
-    let activeSource = null;
+    let globalSource = null;
     let fallbackPollTimer = null;
-    let idleWatchTimer = null;
-    let idleFetchInFlight = false;
     let latestJobSnapshot = null;
     let initialSyncDone = false;
     let initialActiveFlag = false;
     const jobListeners = [];
     const syncListeners = [];
-
-    const jobSignature = (job) =>
-      job
-        ? `${job.id}:${job.status}:${job.current_step || ""}:${job.progress_pct}:${(job.progress_logs || []).length}:${job.classification_status || ""}`
-        : "";
 
     const isActiveJob = (job) => {
       if (!job) return false;
@@ -246,18 +238,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     };
 
-    const stopIdleWatch = () => {
-      if (idleWatchTimer) {
-        clearInterval(idleWatchTimer);
-        idleWatchTimer = null;
-      }
-    };
-
-    const closeActiveTransport = () => {
-      if (activeSource) {
-        activeSource.close();
-        activeSource = null;
-      }
+    const stopFallbackPolling = () => {
       if (fallbackPollTimer) {
         clearInterval(fallbackPollTimer);
         fallbackPollTimer = null;
@@ -265,8 +246,23 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     const closeAllTransports = () => {
-      closeActiveTransport();
-      stopIdleWatch();
+      if (globalSource) {
+        globalSource.close();
+        globalSource = null;
+      }
+      stopFallbackPolling();
+    };
+
+    const notifySyncOnce = (isActive, job, rawPayload) => {
+      if (initialSyncDone) return;
+      initialSyncDone = true;
+      syncListeners.splice(0).forEach((fn) => {
+        try {
+          fn({ active: isActive, job, raw: rawPayload });
+        } catch (_err) {
+          // Ignore listener exception.
+        }
+      });
     };
 
     const emitJobUpdate = (job) => {
@@ -283,13 +279,13 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       });
       if (!running) {
-        closeActiveTransport();
+        stopFallbackPolling();
       }
     };
 
     const startFallbackPolling = (statusUrl) => {
       if (!statusUrl) return;
-      closeActiveTransport();
+      stopFallbackPolling();
       const pollOnce = async () => {
         try {
           const resp = await fetch(statusUrl, {
@@ -297,7 +293,7 @@ document.addEventListener("DOMContentLoaded", () => {
             headers: { Accept: "application/json" },
           });
           if (!resp.ok) {
-            closeActiveTransport();
+            stopFallbackPolling();
             return;
           }
           const job = await resp.json();
@@ -310,79 +306,58 @@ document.addEventListener("DOMContentLoaded", () => {
       fallbackPollTimer = setInterval(pollOnce, 1000);
     };
 
-    const connectJobStream = (jobId, eventsUrl, statusUrl) => {
-      const resolvedEventsUrl = eventsUrl || (jobId ? `/api/v1/crawl-jobs/${jobId}/events` : "");
-      const resolvedStatusUrl = statusUrl || (jobId ? `/api/v1/crawl-jobs/${jobId}` : "");
-      closeActiveTransport();
-      updateSidebarCrawlState(true, latestJobSnapshot?.id === jobId ? latestJobSnapshot.progress_pct : 0);
+    const ensureGlobalStream = () => {
+      if (!window.EventSource) return false;
+      if (globalSource && globalSource.readyState !== EventSource.CLOSED) {
+        return true;
+      }
+      const es = new EventSource("/api/v1/crawl-jobs/events");
+      globalSource = es;
+      es.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          const job = payload && payload.job ? payload.job : null;
+          const isActive = Boolean((payload && payload.active) || isActiveJob(job));
+          initialActiveFlag = isActive;
+          latestJobSnapshot = job;
+          updateSidebarCrawlState(isActive, job ? job.progress_pct : 0);
 
-      if (window.EventSource && resolvedEventsUrl) {
-        const es = new EventSource(resolvedEventsUrl);
-        activeSource = es;
-        es.onmessage = (event) => {
-          try {
-            const job = JSON.parse(event.data);
+          if (!initialSyncDone) {
+            notifySyncOnce(isActive, job, payload);
+          } else if (job) {
             emitJobUpdate(job);
-          } catch (_err) {
-            // Ignore malformed keep-alive or partial payload.
           }
-        };
-        es.onerror = () => {
-          if (activeSource === es) {
-            closeActiveTransport();
-            startFallbackPolling(resolvedStatusUrl);
+        } catch (_err) {
+          // Ignore malformed keep-alive or partial payload.
+        }
+      };
+      es.onerror = () => {
+        // When readyState is CONNECTING, native EventSource auto-reconnects seamlessly.
+        // Only tear down when permanently CLOSED (e.g., 401/403 after sign-out).
+        if (es.readyState === EventSource.CLOSED) {
+          if (globalSource === es) {
+            globalSource = null;
           }
-        };
-      } else if (resolvedStatusUrl) {
+          notifySyncOnce(false, null, null);
+        }
+      };
+      return true;
+    };
+
+    const connectJobStream = (jobId, _eventsUrl, statusUrl) => {
+      updateSidebarCrawlState(
+        true,
+        latestJobSnapshot?.id === jobId ? latestJobSnapshot.progress_pct : 0
+      );
+      if (ensureGlobalStream()) {
+        return;
+      }
+      const resolvedStatusUrl = statusUrl || (jobId ? `/api/v1/crawl-jobs/${jobId}` : "");
+      if (resolvedStatusUrl) {
         startFallbackPolling(resolvedStatusUrl);
       }
     };
 
-    // Lightweight background watcher while idle so scheduled (`SCHEDULE`) or multi-tab
-    // crawl jobs automatically update `#btnCrawling`, `#btnStopCrawling`, logs, and sidebar badge.
-    const pollIdleActiveJob = async () => {
-      if (activeSource || fallbackPollTimer || idleFetchInFlight || document.hidden) {
-        return;
-      }
-      idleFetchInFlight = true;
-      try {
-        const resp = await fetch("/api/v1/crawl-jobs/active", {
-          method: "GET",
-          headers: { Accept: "application/json" },
-        });
-        if (resp.status === 401 || resp.status === 403) {
-          stopIdleWatch();
-          return;
-        }
-        if (!resp.ok) return;
-        const payload = await resp.json();
-        const isActive = Boolean(payload && payload.active && payload.job);
-        const job = payload && payload.job ? payload.job : null;
-        if (isActive && job) {
-          emitJobUpdate(job);
-          if (!activeSource && !fallbackPollTimer) {
-            connectJobStream(job.id, payload.events_url, payload.status_url);
-          }
-        } else if (job && jobSignature(job) !== jobSignature(latestJobSnapshot)) {
-          emitJobUpdate(job);
-        }
-      } catch (_err) {
-        // Ignore transient offline errors during idle check.
-      } finally {
-        idleFetchInFlight = false;
-      }
-    };
-
-    const startIdleWatch = () => {
-      if (idleWatchTimer) return;
-      idleWatchTimer = setInterval(pollIdleActiveJob, isCrawlingPage ? 2500 : 5000);
-    };
-
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        pollIdleActiveJob();
-      }
-    });
     window.addEventListener("pagehide", closeAllTransports);
 
     window.feCrawlMonitor = {
@@ -401,56 +376,29 @@ document.addEventListener("DOMContentLoaded", () => {
       },
       notifyJobSnapshot: emitJobUpdate,
       connectJob: connectJobStream,
-      stop: closeActiveTransport,
+      stop: closeAllTransports,
     };
 
-    fetch("/api/v1/crawl-jobs/active", {
-      method: "GET",
-      headers: { Accept: "application/json" },
-    })
-      .then((resp) => {
-        if (resp.status === 401 || resp.status === 403) {
-          return { unauthorized: true };
-        }
-        return resp.ok ? resp.json() : null;
+    if (!ensureGlobalStream()) {
+      fetch("/api/v1/crawl-jobs/active", {
+        method: "GET",
+        headers: { Accept: "application/json" },
       })
-      .then((payload) => {
-        initialSyncDone = true;
-        if (payload && payload.unauthorized) {
-          return;
-        }
-        const isActive = Boolean(payload && payload.active && payload.job);
-        initialActiveFlag = isActive;
-        latestJobSnapshot = payload && payload.job ? payload.job : null;
-        updateSidebarCrawlState(isActive, latestJobSnapshot ? latestJobSnapshot.progress_pct : 0);
-
-        syncListeners.splice(0).forEach((fn) => {
-          try {
-            fn({ active: isActive, job: latestJobSnapshot, raw: payload });
-          } catch (_err) {
-            // Ignore listener exception.
+        .then((resp) => (resp.ok ? resp.json() : null))
+        .then((payload) => {
+          const job = payload && payload.job ? payload.job : null;
+          const isActive = Boolean(payload && payload.active && job);
+          initialActiveFlag = isActive;
+          latestJobSnapshot = job;
+          updateSidebarCrawlState(isActive, job ? job.progress_pct : 0);
+          notifySyncOnce(isActive, job, payload);
+          if (isActive && job) {
+            startFallbackPolling(payload.status_url || `/api/v1/crawl-jobs/${job.id}`);
           }
+        })
+        .catch(() => {
+          notifySyncOnce(false, null, null);
         });
-
-        if (isActive && latestJobSnapshot) {
-          connectJobStream(
-            latestJobSnapshot.id,
-            payload.events_url,
-            payload.status_url
-          );
-        }
-        startIdleWatch();
-      })
-      .catch(() => {
-        initialSyncDone = true;
-        syncListeners.splice(0).forEach((fn) => {
-          try {
-            fn({ active: false, job: null });
-          } catch (_err) {
-            // Ignore listener exception.
-          }
-        });
-        startIdleWatch();
-      });
+    }
   }
 });

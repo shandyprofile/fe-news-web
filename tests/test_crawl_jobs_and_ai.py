@@ -316,6 +316,14 @@ def test_crawl_job_api_lifecycle_conflict_and_sse(migrated_env: tuple[Settings, 
             body = "".join(sse_resp.iter_text())
         assert '"status": "COMPLETED"' in body
 
+        # Global Admin SSE stream (/api/v1/crawl-jobs/events) pushes active/latest sync snapshot without polling
+        with client.stream("GET", "/api/v1/crawl-jobs/events?once=true") as global_sse:
+            assert global_sse.status_code == 200
+            assert "text/event-stream" in global_sse.headers["content-type"]
+            global_body = "".join(global_sse.iter_text())
+        assert "retry: 3000" in global_body
+        assert f'"id": "{job_id}"' in global_body
+
 
 def test_worker_recovers_interrupted_jobs_and_persists_failures(
     migrated_env: tuple[Settings, Any],
@@ -822,3 +830,89 @@ def test_session_txt_logs_created_sequentially_per_day_and_gitignored(
     assert "[JOB-DONE]" in ses1_text
     assert f"job={created_job_ids[1]}" in ses2_text
     assert "[JOB-DONE]" in ses2_text
+
+
+def test_stop_crawling_force_cancels_hung_pipeline_and_allows_next_job(
+    migrated_env: tuple[Settings, Any],
+) -> None:
+    import threading as _th
+
+    settings, _ = migrated_env
+    app = create_app(settings=settings)
+    hung_entered = _th.Event()
+    release_hung = _th.Event()
+
+    class _UnresponsivePipeline:
+        def run_pipeline(
+            self,
+            sources: list[dict[str, Any]],
+            *,
+            job_id: str,
+            hours: float = 24.0,
+            max_tabs: int = 3,
+            wait_sec: float = 4.0,
+            progress_callback=None,
+            trigger: str = "MANUAL",
+            cancel_event=None,
+        ) -> dict[str, Any]:
+            # Simulates a wedged browser/socket call that ignores cancel_event completely!
+            hung_entered.set()
+            release_hung.wait(timeout=5.0)
+            return {"status": "success", "num_files": 0, "data": {}}
+
+    try:
+        with TestClient(app) as client:
+            worker = app.state.crawl_job_worker
+            worker._forced_cancel_timeout_sec = 0.15
+            worker._pipeline = _UnresponsivePipeline()
+            admin_csrf = _login_api(client, "admin1", "admin-pass-123")
+
+            start_resp = client.post(
+                "/api/v1/crawl-jobs",
+                json={},
+                headers={"X-CSRF-Token": admin_csrf},
+            )
+            assert start_resp.status_code == 202
+            hung_job_id = start_resp.json()["job_id"]
+            assert hung_entered.wait(timeout=2.0)
+
+            # Stop Crawling MUST NOT hang on "Stopping" — it force-cancels & spawns a fresh worker!
+            stop_resp = client.post(
+                "/api/v1/crawl-jobs/stop",
+                json={"job_id": hung_job_id},
+                headers={"X-CSRF-Token": admin_csrf},
+            )
+            assert stop_resp.status_code == 200
+            stopped = stop_resp.json()
+            assert stopped["status"] == CrawlJobStatus.CANCELLED.value
+            assert stopped["current_step"] == "Cancelled"
+            assert any(
+                f"Crawl job {hung_job_id} stopped by administrator" in line
+                for line in stopped["progress_logs"]
+            )
+
+            # Immediately starting a new crawl job MUST succeed (no 409 deadlock, new worker runs it!)
+            worker._pipeline = _FakeSuccessPipeline(delay_sec=0.01)
+            next_start = client.post(
+                "/api/v1/crawl-jobs",
+                json={},
+                headers={"X-CSRF-Token": admin_csrf},
+            )
+            assert next_start.status_code == 202
+            next_job_id = next_start.json()["job_id"]
+
+            next_detail: dict[str, Any] = {}
+            for _ in range(40):
+                next_detail = client.get(f"/api/v1/crawl-jobs/{next_job_id}").json()
+                if next_detail["status"] == CrawlJobStatus.COMPLETED.value:
+                    break
+                time.sleep(0.03)
+            assert next_detail["status"] == CrawlJobStatus.COMPLETED.value
+
+            # Release the old wedged thread and confirm it never overwrites CANCELLED
+            release_hung.set()
+            time.sleep(0.05)
+            still_cancelled = client.get(f"/api/v1/crawl-jobs/{hung_job_id}").json()
+            assert still_cancelled["status"] == CrawlJobStatus.CANCELLED.value
+    finally:
+        release_hung.set()
