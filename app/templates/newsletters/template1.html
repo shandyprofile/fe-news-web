@@ -137,9 +137,9 @@
             {% endfor %}
             {% endif %}
 
-            <tr>
-              <td colspan="2" class="p-2">
-                <span style="float: right; font-style: italic; font-weight: bold;">Nội dung sử dụng AI</span>
+            <tr id="aiDisclaimerRow">
+              <td colspan="2" class="p-2" align="right">
+                <span id="aiDisclaimerText" style="float: right; font-style: italic; font-weight: bold;">Nội dung sử dụng AI</span>
               </td>
             </tr>
             <tr>
@@ -152,7 +152,7 @@
           </table>
         </div>
 
-        <div class="border rounded p-3 mb-3 bg-light">
+        <div class="border rounded p-3 mt-3 mb-3 bg-light">
           <div class="row g-2 align-items-end">
             <div class="col-md-5">
               <label for="uploadTempBanner" class="form-label small fw-semibold mb-1">
@@ -175,9 +175,26 @@
               </button>
             </div>
           </div>
+
+          <div class="row g-2 align-items-center mt-2 pt-2 border-top">
+            <div class="col-md-3">
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="toggleAiDisclaimer" checked>
+                <label class="form-check-label small fw-semibold" for="toggleAiDisclaimer">
+                  Show AI Notice
+                </label>
+              </div>
+            </div>
+            <div class="col-md-7">
+              <input type="text" class="form-control form-control-sm" id="inputAiDisclaimerText"
+                value="Nội dung sử dụng AI" data-default-text="Nội dung sử dụng AI"
+                placeholder="Enter AI notice text...">
+            </div>
+          </div>
+
           <div id="tempImageFeedback" class="small text-muted mt-2">
-            Optional: Upload temporary Header/Footer images (JPEG, PNG, WEBP &le; 10 MB) for this export session without
-            changing the default template.
+            Optional: Customize temporary Header/Footer images (JPEG, PNG, WEBP &le; 10 MB) and AI notice text for this
+            export session without changing the default template.
           </div>
         </div>
       </div>
@@ -191,8 +208,13 @@
   (function () {
     const feedbackEl = $("#tempImageFeedback");
     const resetBtn = $("#btnResetTempImages");
+    const aiToggleEl = $("#toggleAiDisclaimer");
+    const aiInputEl = $("#inputAiDisclaimerText");
+    const aiRowEl = $("#aiDisclaimerRow");
+    const aiTextEl = $("#aiDisclaimerText");
+    const defaultAiText = aiInputEl.attr("data-default-text") || "Nội dung sử dụng AI";
     const defaultNote =
-      "Optional: Upload temporary Header/Footer images (JPEG, PNG, WEBP <= 10 MB) for this export session without changing the default template.";
+      "Optional: Customize temporary Header/Footer images (JPEG, PNG, WEBP <= 10 MB) and AI notice text for this export session without changing the default template.";
 
     function setFeedback(message, isError) {
       feedbackEl
@@ -202,13 +224,28 @@
         .toggleClass("text-muted", !isError && message === defaultNote);
     }
 
+    function syncAiDisclaimerPreview() {
+      const showAi = aiToggleEl.is(":checked");
+      const currentText = aiInputEl.val() || "";
+      aiInputEl.prop("disabled", !showAi);
+      aiTextEl.text(currentText);
+      if (showAi && currentText.trim() !== "") {
+        aiRowEl.show();
+      } else {
+        aiRowEl.hide();
+      }
+      syncResetButtonVisibility();
+    }
+
     function syncResetButtonVisibility() {
       const bannerEl = $("#newsletterBannerImg");
       const footerEl = $("#newsletterFooterImg");
-      const isCustom =
+      const isCustomImage =
         bannerEl.attr("src") !== bannerEl.attr("data-default-src") ||
         footerEl.attr("src") !== footerEl.attr("data-default-src");
-      resetBtn.toggleClass("d-none", !isCustom);
+      const isCustomAi =
+        !aiToggleEl.is(":checked") || (aiInputEl.val() || "") !== defaultAiText;
+      resetBtn.toggleClass("d-none", !(isCustomImage || isCustomAi));
     }
 
     function handleTempUpload(inputEl, targetImgSelector, labelText) {
@@ -258,6 +295,9 @@
       handleTempUpload(this, "#newsletterFooterImg", "FE News Footer");
     });
 
+    aiToggleEl.on("change", syncAiDisclaimerPreview);
+    aiInputEl.on("input", syncAiDisclaimerPreview);
+
     resetBtn.on("click", function () {
       const bannerEl = $("#newsletterBannerImg");
       const footerEl = $("#newsletterFooterImg");
@@ -265,14 +305,20 @@
       footerEl.attr("src", footerEl.attr("data-default-src"));
       $("#uploadTempBanner").val("");
       $("#uploadTempFooter").val("");
-      syncResetButtonVisibility();
+      aiToggleEl.prop("checked", true);
+      aiInputEl.val(defaultAiText);
+      syncAiDisclaimerPreview();
       setFeedback(defaultNote, false);
     });
 
     $("#btnCopyTemplate").on("click", async function () {
       const btn = $(this);
       const originalHtml = btn.html();
-      const html = ($("#scriptText").val() || "") + ($("#newsletterTemplate").html() || "");
+      const exportClone = $("#newsletterTemplate").clone();
+      if (!aiToggleEl.is(":checked") || !(aiInputEl.val() || "").trim()) {
+        exportClone.find("#aiDisclaimerRow").remove();
+      }
+      const html = ($("#scriptText").val() || "") + (exportClone.html() || "");
       if (navigator.clipboard && window.ClipboardItem) {
         await navigator.clipboard.write([
           new ClipboardItem({

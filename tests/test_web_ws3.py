@@ -478,6 +478,11 @@ def test_newsletter_template_temporary_banner_footer_upload(
     assert 'alt="FE News Banner"' in preview_html
     assert 'id="newsletterFooterImg"' in preview_html
     assert 'alt="FE News Footer"' in preview_html
+    assert 'id="aiDisclaimerRow"' in preview_html
+    assert 'id="aiDisclaimerText"' in preview_html
+    assert 'id="toggleAiDisclaimer"' in preview_html
+    assert 'id="inputAiDisclaimerText"' in preview_html
+    assert "Nội dung sử dụng AI" in preview_html
 
 
 def test_news_management_created_by_list_add_and_edit_rules(
