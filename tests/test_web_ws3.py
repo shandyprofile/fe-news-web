@@ -478,3 +478,101 @@ def test_newsletter_template_temporary_banner_footer_upload(
     assert 'alt="FE News Banner"' in preview_html
     assert 'id="newsletterFooterImg"' in preview_html
     assert 'alt="FE News Footer"' in preview_html
+
+
+def test_news_management_created_by_list_add_and_edit_rules(
+    ws3_client: tuple[TestClient, Settings],
+) -> None:
+    from app.application.ports.repositories import CreateNewsInput
+
+    client, _ = ws3_client
+    uow = client.app.state.auth_unit_of_work_factory()
+    with uow:
+        staff_user = uow.users.get_by_username("staff_user")
+        assert staff_user is not None
+        manual_item = uow.news.create(
+            CreateNewsInput(
+                title="Staff Manual Article",
+                summary="Short summary",
+                content="Manual article body written by staff.",
+                status="draft",
+                created_type="manual",
+                created_by=staff_user.id,
+            )
+        )
+        crawler_item = uow.news.create(
+            CreateNewsInput(
+                title="Automated Crawler Article",
+                summary="Crawled summary",
+                content="Crawled article body from source.",
+                status="draft",
+                created_type="crawler",
+                created_by=None,
+            )
+        )
+        uow.commit()
+
+    admin_csrf = _login_form(client, "admin_user", "AdminPass!1")
+
+    # 1. View List: header is "Created By"; crawler -> "Crawler", manual -> creator username
+    list_resp = client.get("/news-management/")
+    assert list_resp.status_code == 200
+    assert ">Created By</th>" in list_resp.text
+    assert ">Type</th>" not in list_resp.text
+    assert ">Crawler</span>" in list_resp.text
+    assert "staff_user" in list_resp.text
+
+    # 2. Add News: Created Type is hidden; created record defaults to manual under admin_user
+    add_form = client.get("/news-management/create")
+    assert add_form.status_code == 200
+    assert 'id="adminCreatedType"' not in add_form.text
+    assert 'id="adminCreatedBy"' not in add_form.text
+
+    create_resp = client.post(
+        "/news-management/create",
+        data={
+            "csrf_token": admin_csrf,
+            "title": "Admin Added Manual News",
+            "summary": "Admin summary",
+            "content": "Admin created body.",
+            "status": "draft",
+        },
+        follow_redirects=False,
+    )
+    assert create_resp.status_code == 303
+    list_after_create = client.get("/news-management/").text
+    assert "Admin Added Manual News" in list_after_create
+    assert "admin_user" in list_after_create
+
+    # 3. Edit News (Manual): Created Type is disabled with capitalized options + disabled Created By input
+    edit_manual = client.get(f"/news-management/edit/{manual_item.id}")
+    assert edit_manual.status_code == 200
+    assert 'id="adminCreatedType" disabled' in edit_manual.text
+    assert ">Manual</option>" in edit_manual.text
+    assert ">Crawler</option>" in edit_manual.text
+    assert 'id="adminCreatedBy"' in edit_manual.text
+    assert 'value="staff_user" disabled' in edit_manual.text
+
+    # 4. Edit News (Crawler): Created Type is disabled (Crawler), no Created By input, and saving keeps crawler type
+    edit_crawler = client.get(f"/news-management/edit/{crawler_item.id}")
+    assert edit_crawler.status_code == 200
+    assert 'id="adminCreatedType" disabled' in edit_crawler.text
+    assert 'value="crawler" selected>Crawler</option>' in edit_crawler.text
+    assert 'id="adminCreatedBy"' not in edit_crawler.text
+
+    save_crawler = client.post(
+        f"/news-management/edit/{crawler_item.id}",
+        data={
+            "csrf_token": admin_csrf,
+            "title": "Automated Crawler Article Updated",
+            "summary": "Crawled summary",
+            "content": "Crawled article body from source.",
+            "status": "approved",
+        },
+        follow_redirects=False,
+    )
+    assert save_crawler.status_code == 303
+    with uow:
+        refreshed_crawler = uow.news.get_by_id(crawler_item.id)
+        assert refreshed_crawler is not None
+        assert refreshed_crawler.created_type == "crawler"

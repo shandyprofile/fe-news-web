@@ -108,6 +108,8 @@ class SqlAlchemyNewsRepository:
                     NewsModel.summary.like(keyword),
                     SiteModel.name.like(keyword),
                     resolved_category.like(keyword),
+                    creator.username.like(keyword),
+                    NewsModel.created_type.like(keyword),
                 )
             )
 
@@ -115,6 +117,7 @@ class SqlAlchemyNewsRepository:
             select(func.count(NewsModel.id))
             .select_from(NewsModel)
             .outerjoin(SiteModel, SiteModel.id == NewsModel.site_id)
+            .outerjoin(creator, creator.id == NewsModel.created_by)
             .outerjoin(CategoryModel, CategoryModel.id == NewsModel.category_id)
             .where(*filters)
         )

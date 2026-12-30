@@ -83,15 +83,23 @@
           </select>
         </div>
 
+        {% if is_edit %}
+        {% set current_created_type = (form_data.get('created_type') or 'manual') | lower %}
         <div class="col-md-6">
           <label class="form-label" for="adminCreatedType">Created Type</label>
-          <select class="form-select" id="adminCreatedType" name="created_type">
-            {% for ct in ['manual', 'crawler'] %}
-            <option value="{{ ct }}" {{ 'selected' if (form_data.get('created_type') or 'manual' )==ct else '' }}>{{ ct
-              }}</option>
-            {% endfor %}
+          <select class="form-select" id="adminCreatedType" disabled>
+            <option value="manual" {{ 'selected' if current_created_type == 'manual' else '' }}>Manual</option>
+            <option value="crawler" {{ 'selected' if current_created_type == 'crawler' else '' }}>Crawler</option>
           </select>
         </div>
+        {% if current_created_type == 'manual' %}
+        <div class="col-md-6">
+          <label class="form-label" for="adminCreatedBy">Created By</label>
+          <input type="text" class="form-control" id="adminCreatedBy"
+            value="{{ form_data.get('created_by_username') or '-' }}" disabled>
+        </div>
+        {% endif %}
+        {% endif %}
 
         <div class="col-12">
           <div class="d-flex justify-content-between align-items-center mb-1">

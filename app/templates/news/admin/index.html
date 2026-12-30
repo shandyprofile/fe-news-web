@@ -24,10 +24,10 @@
     <table class="table align-middle mb-0" id="newsTable" style="table-layout: fixed;">
       <thead>
         <tr>
-          <th style="width: 42%;">Title</th>
+          <th style="width: 40%;">Title</th>
           <th style="width: 15%;">Category</th>
           <th style="width: 10%;">Status</th>
-          <th style="width: 10%;">Type</th>
+          <th style="width: 12%;">Created By</th>
           <th style="width: 13%;">Created</th>
           <th class="text-end" style="width: 10%;">Action</th>
         </tr>
@@ -66,7 +66,13 @@
               {% endif %}
             </td>
             <td>
-              <span class="badge text-bg-light border">{{ news.created_type or 'manual' }}</span>
+              {% if (news.created_type or 'manual') | lower == 'crawler' %}
+                <span class="badge text-bg-light border">Crawler</span>
+              {% else %}
+                <span class="badge text-bg-light border text-truncate" style="max-width: 100%; display: inline-block;" title="{{ item.created_by_username or '-' }}">
+                  {{ item.created_by_username or '-' }}
+                </span>
+              {% endif %}
             </td>
             <td class="text-muted small text-truncate">{{ news.created_at or '-' }}</td>
             <td class="text-end">

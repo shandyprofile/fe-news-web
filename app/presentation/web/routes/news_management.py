@@ -34,6 +34,16 @@ def _categories_uc(request: Request) -> ManageCategories:
     return request.app.state.manage_categories
 
 
+def _resolve_creator_username(request: Request, created_by: int | None) -> str:
+    if created_by is None:
+        return ""
+    users_uc = getattr(request.app.state, "manage_users", None)
+    if users_uc is None:
+        return ""
+    creator = users_uc.get_user(created_by)
+    return creator.username if creator is not None else ""
+
+
 def _parse_optional_int(raw: str) -> int | None:
     trimmed = raw.strip()
     if not trimmed:
@@ -74,10 +84,11 @@ def news_management_create_form(
         {
             "page_title": "Add News",
             "heading": "News Information",
-            "subtitle": "Create a manual news article or store crawler output.",
+            "subtitle": "Create a manual news article.",
             "form_action": "/news-management/create",
             "submit_label": "Create News",
             "cancel_url": "/news-management",
+            "is_edit": False,
             "sites": _sources_uc(request).list_sites(),
             "category_list": _categories_uc(request).list_categories(),
             "form_data": {},
@@ -99,7 +110,6 @@ async def news_management_create_submit(
     category_id: str = Form(""),
     source_url: str = Form(""),
     status: str = Form("draft"),
-    created_type: str = Form("manual"),
     image: UploadFile | None = File(None),
 ) -> HTMLResponse | RedirectResponse:
     """Create a news record as administrator."""
@@ -112,7 +122,6 @@ async def news_management_create_submit(
         "category_id": category_id,
         "source_url": source_url,
         "status": status,
-        "created_type": created_type,
     }
     if not title.strip() or not content.strip():
         return render_page(
@@ -124,6 +133,7 @@ async def news_management_create_submit(
                 "form_action": "/news-management/create",
                 "submit_label": "Create News",
                 "cancel_url": "/news-management",
+                "is_edit": False,
                 "sites": _sources_uc(request).list_sites(),
                 "category_list": _categories_uc(request).list_categories(),
                 "form_data": form_snapshot,
@@ -152,6 +162,7 @@ async def news_management_create_submit(
                     "form_action": "/news-management/create",
                     "submit_label": "Create News",
                     "cancel_url": "/news-management",
+                    "is_edit": False,
                     "sites": _sources_uc(request).list_sites(),
                     "category_list": _categories_uc(request).list_categories(),
                     "form_data": form_snapshot,
@@ -171,7 +182,7 @@ async def news_management_create_submit(
             source_url=source_url.strip() or None,
             image_url=image_url,
             status=status or "draft",
-            created_type=created_type if created_type in {"manual", "crawler"} else "manual",
+            created_type="manual",
         ),
         acting_user_id=principal.user_id,
     )
@@ -197,6 +208,7 @@ def news_management_edit_form(
             "form_action": f"/news-management/edit/{news_id}",
             "submit_label": "Save Changes",
             "cancel_url": "/news-management",
+            "is_edit": True,
             "sites": _sources_uc(request).list_sites(),
             "category_list": _categories_uc(request).list_categories(),
             "form_data": {
@@ -208,7 +220,8 @@ def news_management_edit_form(
                 "source_url": news.source_url or "",
                 "image_url": news.image_url or "",
                 "status": news.status or "draft",
-                "created_type": news.created_type or "manual",
+                "created_type": (news.created_type or "manual").lower(),
+                "created_by_username": _resolve_creator_username(request, news.created_by),
             },
             "error": None,
         },
@@ -229,7 +242,6 @@ async def news_management_edit_submit(
     category_id: str = Form(""),
     source_url: str = Form(""),
     status: str = Form("draft"),
-    created_type: str = Form("manual"),
     image: UploadFile | None = File(None),
 ) -> HTMLResponse | RedirectResponse:
     """Persist administrator edits to a news article."""
@@ -237,6 +249,9 @@ async def news_management_edit_submit(
     existing = _news_uc(request).get_news(news_id)
     if existing is None:
         return RedirectResponse(url="/news-management", status_code=303)
+
+    preserved_type = "crawler" if (existing.created_type or "").lower() == "crawler" else "manual"
+    creator_username = _resolve_creator_username(request, existing.created_by)
 
     image_url = existing.image_url
     if image is not None and image.filename:
@@ -257,6 +272,7 @@ async def news_management_edit_submit(
                     "form_action": f"/news-management/edit/{news_id}",
                     "submit_label": "Save Changes",
                     "cancel_url": "/news-management",
+                    "is_edit": True,
                     "sites": _sources_uc(request).list_sites(),
                     "category_list": _categories_uc(request).list_categories(),
                     "form_data": {
@@ -268,7 +284,8 @@ async def news_management_edit_submit(
                         "source_url": source_url,
                         "image_url": existing.image_url or "",
                         "status": status,
-                        "created_type": created_type,
+                        "created_type": preserved_type,
+                        "created_by_username": creator_username,
                     },
                     "error": str(exc),
                 },
@@ -289,7 +306,7 @@ async def news_management_edit_submit(
             image_url=image_url,
             source_url=source_url.strip() or None,
             status=status or "draft",
-            created_type=created_type if created_type in {"manual", "crawler"} else "manual",
+            created_type=preserved_type,
         ),
         acting_user_id=principal.user_id,
     )

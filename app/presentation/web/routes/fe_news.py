@@ -69,6 +69,16 @@ def _sources_uc(request: Request) -> ManageSources:
     return request.app.state.manage_sources
 
 
+def _resolve_creator_username(request: Request, created_by: int | None) -> str:
+    if created_by is None:
+        return ""
+    users_uc = getattr(request.app.state, "manage_users", None)
+    if users_uc is None:
+        return ""
+    creator = users_uc.get_user(created_by)
+    return creator.username if creator is not None else ""
+
+
 def _parse_optional_int(raw: str) -> int | None:
     trimmed = raw.strip()
     if not trimmed:
@@ -319,6 +329,7 @@ def fe_news_edit_item_form(
             "form_action": f"/fe-news/edit-new/{news_id}",
             "submit_label": "Save Changes",
             "cancel_url": "/fe-news",
+            "is_edit": True,
             "sites": _sources_uc(request).list_sites(),
             "category_list": _categories_uc(request).list_categories(),
             "form_data": {
@@ -330,7 +341,8 @@ def fe_news_edit_item_form(
                 "source_url": news.source_url or "",
                 "image_url": news.image_url or "",
                 "status": news.status or "draft",
-                "created_type": news.created_type or "manual",
+                "created_type": (news.created_type or "manual").lower(),
+                "created_by_username": _resolve_creator_username(request, news.created_by),
             },
             "error": None,
         },
@@ -351,7 +363,6 @@ async def fe_news_edit_item_submit(
     category_id: str = Form(""),
     source_url: str = Form(""),
     status: str = Form("draft"),
-    created_type: str = Form("manual"),
     image: UploadFile | None = File(None),
 ) -> HTMLResponse | RedirectResponse:
     """Save edits to a news item from the FE News board."""
@@ -359,6 +370,9 @@ async def fe_news_edit_item_submit(
     existing = _news_uc(request).get_news(news_id)
     if existing is None:
         return RedirectResponse(url="/fe-news", status_code=303)
+
+    preserved_type = "crawler" if (existing.created_type or "").lower() == "crawler" else "manual"
+    creator_username = _resolve_creator_username(request, existing.created_by)
 
     image_url = existing.image_url
     if image is not None and image.filename:
@@ -379,6 +393,7 @@ async def fe_news_edit_item_submit(
                     "form_action": f"/fe-news/edit-new/{news_id}",
                     "submit_label": "Save Changes",
                     "cancel_url": "/fe-news",
+                    "is_edit": True,
                     "sites": _sources_uc(request).list_sites(),
                     "category_list": _categories_uc(request).list_categories(),
                     "form_data": {
@@ -390,7 +405,8 @@ async def fe_news_edit_item_submit(
                         "source_url": source_url,
                         "image_url": existing.image_url or "",
                         "status": status,
-                        "created_type": created_type,
+                        "created_type": preserved_type,
+                        "created_by_username": creator_username,
                     },
                     "error": str(exc),
                 },
@@ -411,7 +427,7 @@ async def fe_news_edit_item_submit(
             image_url=image_url,
             source_url=source_url.strip() or None,
             status=status or "draft",
-            created_type=created_type if created_type in {"manual", "crawler"} else "manual",
+            created_type=preserved_type,
         ),
         acting_user_id=principal.user_id,
     )
