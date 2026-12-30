@@ -1,5 +1,6 @@
 services:
   app:
+    user: "1000:1000"
     build:
       context: .
       target: base
@@ -46,7 +47,7 @@ services:
     restart: unless-stopped
 
   test:
-    profiles: ["test"]
+    profiles: [ "test" ]
     build:
       context: .
       target: test
