@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
@@ -19,6 +20,7 @@ from app.application.ai.classify_news import ClassifyNews
 from app.application.identity.principal import AuthenticatedPrincipal
 from app.application.news.manage_news import ManageNews
 from app.application.ports.repositories import (
+    NewsCategoryAssignment,
     NewsletterNewsSelection,
     UpdateNewsInput,
 )
@@ -37,11 +39,23 @@ router = APIRouter(prefix="/fe-news", include_in_schema=False)
 
 class _NewsletterSelectionItem(BaseModel):
     id: int
+    category_id: int | None = None
     category: str | None = None
+    sort_order: int | None = None
 
 
 class _CreateByNewsListRequest(BaseModel):
     newsList: list[_NewsletterSelectionItem]
+
+
+class _DraftCurationItem(BaseModel):
+    id: int
+    category_id: int | None = None
+
+
+class _SyncDraftBoardRequest(BaseModel):
+    assignments: list[_DraftCurationItem] = []
+    ordered_ids: list[int] = []
 
 
 class _ClassifyNewsRequest(BaseModel):
@@ -112,14 +126,33 @@ def fe_news_index(
     setting = _sources_uc(request).get_settings()
     time_schedule = str(setting.get("timeSchedule") or "15:00").strip() or "15:00"
 
+    with request.app.state.auth_unit_of_work_factory() as uow:
+        raw_draft_order = uow.settings.get("_draft_curation_order")
+    draft_order_map: dict[int, int] = {}
+    if raw_draft_order:
+        try:
+            parsed_order = json.loads(raw_draft_order)
+            if isinstance(parsed_order, list):
+                for pos, raw_nid in enumerate(parsed_order):
+                    if isinstance(raw_nid, int) and raw_nid not in draft_order_map:
+                        draft_order_map[raw_nid] = pos
+        except (TypeError, ValueError):
+            draft_order_map = {}
+
     serialized_drafts = [_serialize_news_item(item) for item in drafts]
+    serialized_drafts_sorted = sorted(
+        enumerate(serialized_drafts),
+        key=lambda pair: (draft_order_map.get(int(pair[1]["id"]), 10**9), pair[0]),
+    )
+    ordered_drafts = [item for _idx, item in serialized_drafts_sorted]
+
     category_list_data = [
         {
             "id": cat.id,
             "category": cat.category,
             "description": cat.description or "",
             "sort_order": cat.sort_order,
-            "news": [n for n in serialized_drafts if n.get("category_id") == cat.id],
+            "news": [n for n in ordered_drafts if n.get("category_id") == cat.id],
         }
         for cat in categories
     ]
@@ -139,6 +172,28 @@ def fe_news_index(
     )
 
 
+@router.post("/sync-draft-board")
+def fe_news_sync_draft_board(
+    payload: _SyncDraftBoardRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
+) -> JSONResponse:
+    """Persist drag-and-drop category assignments and draft card order on /fe-news."""
+    verify_csrf_token(request, principal)
+    if payload.assignments:
+        _news_uc(request).update_draft_categories(
+            [
+                NewsCategoryAssignment(news_id=item.id, category_id=item.category_id)
+                for item in payload.assignments
+            ]
+        )
+    if payload.ordered_ids is not None:
+        _sources_uc(request).update_settings(
+            {"_draft_curation_order": json.dumps([int(nid) for nid in payload.ordered_ids])}
+        )
+    return JSONResponse({"success": True})
+
+
 @router.post("/create-by-news-list")
 def fe_news_create_newsletter(
     payload: _CreateByNewsListRequest,
@@ -148,8 +203,13 @@ def fe_news_create_newsletter(
     """Create a draft newsletter from selected news items."""
     verify_csrf_token(request, principal)
     selections = [
-        NewsletterNewsSelection(news_id=item.id, category=item.category)
-        for item in payload.newsList
+        NewsletterNewsSelection(
+            news_id=item.id,
+            category=item.category,
+            category_id=item.category_id,
+            sort_order=item.sort_order if item.sort_order is not None else idx,
+        )
+        for idx, item in enumerate(payload.newsList, 1)
     ]
     newsletter = _newsletters_uc(request).create_newsletter(
         selections,

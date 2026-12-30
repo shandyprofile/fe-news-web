@@ -252,9 +252,116 @@
     if (!archiveList.some((news) => news.id === item.id)) archiveList.push(item);
   }
 
+  function collectOrderedPlacedIds() {
+    return allNewsList
+      .filter((item) => item.status === "draft" && item.category_id != null)
+      .map((item) => item.id);
+  }
+
+  function persistDraftBoardState(changedIds) {
+    const uniqueIds = Array.from(new Set(changedIds || []));
+    const assignments = uniqueIds
+      .map((nid) => allNewsList.find((n) => n.id === Number(nid)))
+      .filter(Boolean)
+      .map((item) => ({
+        id: item.id,
+        category_id: item.category_id == null ? null : Number(item.category_id),
+      }));
+
+    $.ajax({
+      url: "/fe-news/sync-draft-board",
+      method: "POST",
+      contentType: "application/json",
+      data: JSON.stringify({
+        assignments,
+        ordered_ids: collectOrderedPlacedIds(),
+      }),
+    });
+  }
+
+  function syncStateFromDom(addedNewsId, targetCategoryId) {
+    const changedIds = [];
+    if (addedNewsId != null) {
+      changedIds.push(Number(addedNewsId));
+    }
+
+    const targetCategory =
+      targetCategoryId != null
+        ? categoryList.find((c) => c.id === Number(targetCategoryId))
+        : null;
+
+    if (addedNewsId != null && isFeaturedCategory(targetCategory)) {
+      $(`.category-list[data-category-id="${targetCategoryId}"]`)
+        .find(".news-card, .store-card")
+        .each(function () {
+          const cardId = Number($(this).attr("data-id"));
+          if (cardId !== Number(addedNewsId)) {
+            $(this).remove();
+            const evicted = allNewsList.find((n) => n.id === cardId);
+            if (evicted) {
+              evicted.category_id = null;
+              addToArchive(evicted);
+              changedIds.push(cardId);
+            }
+          }
+        });
+    }
+
+    const orderedPlaced = [];
+    const placedIds = new Set();
+    $("#draftList .category-item").each(function () {
+      const listEl = $(this).find(".category-list");
+      const catId = Number(listEl.attr("data-category-id"));
+      listEl.find(".news-card, .store-card").each(function () {
+        const nid = Number($(this).attr("data-id"));
+        const item = allNewsList.find((n) => n.id === nid);
+        if (!item || placedIds.has(nid)) return;
+        if (Number(item.category_id) !== catId) {
+          changedIds.push(nid);
+        }
+        item.category_id = catId;
+        removeFromArchive(nid);
+        orderedPlaced.push(item);
+        placedIds.add(nid);
+      });
+    });
+
+    const remaining = allNewsList.filter((n) => !placedIds.has(n.id));
+    allNewsList.splice(0, allNewsList.length, ...orderedPlaced, ...remaining);
+    persistDraftBoardState(changedIds);
+  }
+
   function addDraftItem(id) {
+    const item = allNewsList.find((news) => news.id === id);
+    if (!item || !categoryList.length) return;
+    const defaultCat =
+      categoryList.find((c) => !isFeaturedCategory(c)) || categoryList[0];
+    const changedIds = [id];
+
+    if (isFeaturedCategory(defaultCat)) {
+      allNewsList
+        .filter(
+          (news) =>
+            news.id !== id &&
+            news.status === "draft" &&
+            Number(news.category_id) === Number(defaultCat.id)
+        )
+        .forEach((oldItem) => {
+          updateNewsCategory(oldItem.id, null);
+          addToArchive(oldItem);
+          changedIds.push(oldItem.id);
+        });
+    }
+
+    updateNewsCategory(id, defaultCat.id);
     removeFromArchive(id);
+    const idx = allNewsList.findIndex((n) => n.id === id);
+    if (idx !== -1) {
+      allNewsList.splice(idx, 1);
+      allNewsList.push(item);
+    }
     renderAll();
+    persistDraftBoardState(changedIds);
   }
 
   function removeDraftItem(id) {
@@ -263,6 +370,7 @@
     updateNewsCategory(id, null);
     addToArchive(item);
     renderAll();
+    persistDraftBoardState([id]);
   }
 
   function destroySortables() {
@@ -295,10 +403,16 @@
           return true;
         },
         onEnd: function () {
+          const orderedCatIds = [];
           const sortOrders = [];
           $("#draftList .category-item").each(function (index) {
-            sortOrders.push({ id: $(this).data("id"), sort_order: index + 1 });
+            const cid = Number($(this).data("id"));
+            orderedCatIds.push(cid);
+            sortOrders.push({ id: cid, sort_order: index + 1 });
           });
+          categoryList.sort(
+            (a, b) => orderedCatIds.indexOf(Number(a.id)) - orderedCatIds.indexOf(Number(b.id))
+          );
           $.ajax({
             url: "/categories-filter/reorder",
             method: "POST",
@@ -320,25 +434,11 @@
           onAdd: function (evt) {
             const newsId = Number($(evt.item).data("id"));
             const categoryId = Number($(evt.to).data("category-id"));
-            const targetCategory = categoryList.find((c) => c.id === categoryId);
-
-            if (isFeaturedCategory(targetCategory)) {
-              allNewsList
-                .filter(
-                  (news) =>
-                    news.id !== newsId &&
-                    news.status === "draft" &&
-                    Number(news.category_id) === categoryId
-                )
-                .forEach((oldItem) => {
-                  updateNewsCategory(oldItem.id, null);
-                  addToArchive(oldItem);
-                });
-            }
-
-            updateNewsCategory(newsId, categoryId);
-            removeFromArchive(newsId);
+            syncStateFromDom(newsId, categoryId);
             renderAll();
+          },
+          onUpdate: function () {
+            syncStateFromDom(null, null);
           },
         })
       );
@@ -359,6 +459,7 @@
           updateNewsCategory(newsId, null);
           addToArchive(item);
           renderAll();
+          persistDraftBoardState([newsId]);
         },
       });
     }
@@ -371,21 +472,33 @@
   }
 
   function saveNews() {
-    $(".category-list").each(function () {
-      const categoryId = $(this).data("category-id");
-      $(this)
-        .find(".news-card")
-        .each(function () {
-          updateNewsCategory(Number($(this).data("id")), categoryId);
-        });
+    const selected = [];
+    $("#draftList .category-item").each(function () {
+      const listEl = $(this).find(".category-list");
+      const categoryId = Number(listEl.attr("data-category-id"));
+      const cat = categoryList.find((c) => c.id === categoryId);
+      listEl.find(".news-card").each(function () {
+        const newsId = Number($(this).attr("data-id"));
+        if (!Number.isNaN(newsId)) {
+          updateNewsCategory(newsId, categoryId);
+          selected.push({
+            id: newsId,
+            category_id: Number.isNaN(categoryId) ? null : categoryId,
+            category: cat ? cat.category : null,
+            sort_order: selected.length + 1,
+          });
+        }
+      });
     });
 
-    const selected = allNewsList
-      .filter((item) => item.category_id != null)
-      .map((item) => {
-        const cat = categoryList.find((c) => c.id === Number(item.category_id));
-        return { id: item.id, category: cat ? cat.category : null };
-      });
+    if (!selected.length) {
+      alert("Please place at least one article into a category before creating a newsletter.");
+      return;
+    }
+
+    const $btn = $("#btnSaveNews");
+    const originalHtml = $btn.html();
+    $btn.prop("disabled", true).text("Creating...");
 
     $.ajax({
       url: "/fe-news/create-by-news-list",
@@ -396,7 +509,8 @@
         location.href = "/fe-news";
       },
       error: function () {
-        alert("Save failed.");
+        $btn.prop("disabled", false).html(originalHtml);
+        alert("Create Newsletter failed.");
       },
     });
   }

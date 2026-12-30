@@ -43,12 +43,7 @@ class ManageNewsletters:
         created_by: int | None,
         title: str | None = None,
     ) -> Newsletter:
-        """Create a draft newsletter and apply the legacy editorial selections.
-
-        The repository keeps the submitted curation label in ``news.category``
-        and does not synchronize ``category_id``. The intended display precedence
-        for both fields remains unresolved in the compatibility report.
-        """
+        """Create a draft newsletter, synchronize curated category assignments, and persist item order."""
         newsletter_title = title or self._clock().strftime("%d/%m/%Y %H:%M:%S")
         with self._unit_of_work_factory() as uow:
             newsletter = uow.newsletters.create_with_news(

@@ -23,7 +23,11 @@ class SqlAlchemySettingRepository:
 
     def get_all(self) -> dict[str, str]:
         stmt = select(SettingModel.key, SettingModel.value)
-        return {key: value for key, value in self._session.execute(stmt)}
+        return {
+            key: value
+            for key, value in self._session.execute(stmt)
+            if not str(key).startswith("_")
+        }
 
     def upsert_many(self, values: dict[str, str]) -> None:
         if not values:

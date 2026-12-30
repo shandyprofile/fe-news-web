@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import json
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, aliased
 
 from app.application.ports.repositories import NewsletterNewsSelection
@@ -20,6 +22,7 @@ from app.infrastructure.persistence.models import (
     CategoryModel,
     NewsModel,
     NewsletterModel,
+    SettingModel,
     UserModel,
 )
 from app.infrastructure.persistence.repositories.mappers import (
@@ -72,6 +75,26 @@ class SqlAlchemyNewsletterRepository:
         row = self._session.get(NewsletterModel, newsletter_id)
         return to_newsletter_entity(row) if row is not None else None
 
+    @staticmethod
+    def _order_setting_key(newsletter_id: int) -> str:
+        return f"_newsletter_order:{newsletter_id}"
+
+    def _load_curated_order(self, newsletter_id: int) -> dict[int, int]:
+        row = self._session.get(SettingModel, self._order_setting_key(newsletter_id))
+        if row is None or not row.value:
+            return {}
+        try:
+            parsed = json.loads(row.value)
+        except (TypeError, ValueError):
+            return {}
+        if not isinstance(parsed, list):
+            return {}
+        order_map: dict[int, int] = {}
+        for pos, raw_id in enumerate(parsed):
+            if isinstance(raw_id, int) and raw_id not in order_map:
+                order_map[raw_id] = pos
+        return order_map
+
     def get_detail(self, newsletter_id: int) -> NewsletterDetail | None:
         newsletter_row = self._session.get(NewsletterModel, newsletter_id)
         if newsletter_row is None:
@@ -86,13 +109,23 @@ class SqlAlchemyNewsletterRepository:
         )
         category_rows = list(self._session.scalars(categories_stmt))
 
+        curated_order = self._load_curated_order(newsletter_id)
         news_stmt = (
             select(NewsModel)
             .where(NewsModel.newsletter_id == newsletter_id)
-            .order_by(NewsModel.category_id.asc(), NewsModel.id.asc())
+            .order_by(NewsModel.approved_at.asc(), NewsModel.id.asc())
         )
+        all_rows = list(self._session.scalars(news_stmt))
+        all_rows.sort(
+            key=lambda r: (
+                curated_order.get(r.id, 10**9),
+                r.approved_at or datetime.min,
+                r.id or 0,
+            )
+        )
+
         news_by_category: dict[int | None, list[NewsModel]] = defaultdict(list)
-        for item in self._session.scalars(news_stmt):
+        for item in all_rows:
             news_by_category[item.category_id].append(item)
 
         groups = tuple(
@@ -131,22 +164,70 @@ class SqlAlchemyNewsletterRepository:
         self._session.add(newsletter_row)
         self._session.flush()
 
-        for selection in selections:
+        all_categories = list(self._session.scalars(select(CategoryModel)))
+        cat_by_id: dict[int, CategoryModel] = {
+            int(cat.id): cat for cat in all_categories if cat.id is not None
+        }
+        cat_by_name: dict[str, CategoryModel] = {
+            cat.category.strip().lower(): cat
+            for cat in all_categories
+            if cat.category and cat.category.strip()
+        }
+
+        indexed_selections = sorted(
+            enumerate(selections),
+            key=lambda pair: (
+                pair[1].sort_order if pair[1].sort_order is not None else pair[0],
+                pair[0],
+            ),
+        )
+
+        ordered_news_ids: list[int] = []
+        for rank, (_orig_idx, selection) in enumerate(indexed_selections):
+            item_ts = now + timedelta(microseconds=rank)
+            ordered_news_ids.append(int(selection.news_id))
             values: dict[str, object] = {
                 "newsletter_id": newsletter_row.id,
                 "status": "published",
                 "approved_by": created_by,
-                "approved_at": now,
-                "updated_at": now,
+                "approved_at": item_ts,
+                "updated_at": item_ts,
             }
-            if selection.category is not None:
+
+            if selection.category_id is not None and selection.category_id in cat_by_id:
+                resolved_cat = cat_by_id[selection.category_id]
+                values["category_id"] = resolved_cat.id
+                values["category"] = (
+                    selection.category
+                    if selection.category is not None
+                    else resolved_cat.category
+                )
+            elif selection.category is not None:
                 values["category"] = selection.category
+                matched_cat = cat_by_name.get(selection.category.strip().lower())
+                if matched_cat is not None:
+                    values["category_id"] = matched_cat.id
+
             stmt = (
                 update(NewsModel)
                 .where(NewsModel.id == selection.news_id)
                 .values(**values)
             )
             self._session.execute(stmt)
+
+        if ordered_news_ids and newsletter_row.id is not None:
+            order_key = self._order_setting_key(int(newsletter_row.id))
+            order_json = json.dumps(ordered_news_ids)
+            order_stmt = sqlite_insert(SettingModel).values(
+                key=order_key,
+                value=order_json,
+                updated_at=now,
+            )
+            order_stmt = order_stmt.on_conflict_do_update(
+                index_elements=[SettingModel.key],
+                set_={"value": order_json, "updated_at": now},
+            )
+            self._session.execute(order_stmt)
 
         self._session.flush()
         return to_newsletter_entity(newsletter_row)
@@ -181,6 +262,11 @@ class SqlAlchemyNewsletterRepository:
         )
         release_result = self._session.execute(release_stmt)
 
+        self._session.execute(
+            delete(SettingModel).where(
+                SettingModel.key == self._order_setting_key(newsletter_id)
+            )
+        )
         delete_stmt = delete(NewsletterModel).where(NewsletterModel.id == newsletter_id)
         self._session.execute(delete_stmt)
         self._session.flush()

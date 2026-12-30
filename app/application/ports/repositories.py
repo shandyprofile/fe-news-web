@@ -130,10 +130,12 @@ class NewsCategoryAssignment:
 
 @dataclass(frozen=True)
 class NewsletterNewsSelection:
-    """Selected news item and optional legacy category label for newsletter creation."""
+    """Selected news item, target category, and curated display order for newsletter creation."""
 
     news_id: int
     category: str | None = None
+    category_id: int | None = None
+    sort_order: int | None = None
 
 
 class UserRepository(Protocol):

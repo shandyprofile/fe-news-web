@@ -14,6 +14,7 @@ from app.application.news.duplicate_checks import (
 )
 from app.application.ports.repositories import (
     CreateNewsInput,
+    NewsCategoryAssignment,
     UpdateManualDraftInput,
     UpdateNewsInput,
 )
@@ -314,6 +315,18 @@ class ManageNews:
             )
             if updated is not None:
                 uow.commit()
+            return updated
+
+    def update_draft_categories(
+        self,
+        assignments: Sequence[NewsCategoryAssignment],
+    ) -> int:
+        """Persist drag-and-drop category assignments on the curation board."""
+        if not assignments:
+            return 0
+        with self._unit_of_work_factory() as uow:
+            updated = uow.news.update_categories(assignments)
+            uow.commit()
             return updated
 
     def delete_news(self, news_id: int) -> bool:
