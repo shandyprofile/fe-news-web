@@ -18,7 +18,7 @@ dist/
 .ruff_cache/
 
 # Local runtime data, uploads, backups & logs
-data/
+data/*
 uploads/
 backups/
 logs/
