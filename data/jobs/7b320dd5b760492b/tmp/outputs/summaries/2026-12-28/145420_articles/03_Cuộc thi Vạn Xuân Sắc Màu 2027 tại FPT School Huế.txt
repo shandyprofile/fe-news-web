@@ -1,0 +1,8 @@
+Title: Cuộc thi Vạn Xuân Sắc Màu 2027 tại FPT School Huế
+URL: https://fschool.fpt.edu.vn/van-xuan-sac-mau-2027-cuoc-thi-ve-tranh-fpt-school-hue/
+
+FPT School Huế tổ chức cuộc thi vẽ tranh 'Vạn Xuân Sắc Màu' từ ngày 10/01/2027, nhằm khơi nguồn sáng tạo cho học sinh. Cuộc thi khuyến khích các em thể hiện cảm xúc và ý tưởng về mùa xuân, góp phần phát triển văn hóa truyền thống Việt Nam. Thông tin chi tiết sẽ được cập nhật trên trang web của trường.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/7b320dd5b760492b/tmp/outputs/images/fschool_news_03/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/7b320dd5b760492b/tmp/outputs/images/fschool_news_03/img_02.webp

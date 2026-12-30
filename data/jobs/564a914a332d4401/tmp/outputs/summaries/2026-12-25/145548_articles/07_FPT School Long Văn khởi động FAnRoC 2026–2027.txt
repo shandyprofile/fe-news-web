@@ -1,0 +1,8 @@
+Title: FPT School Long Văn khởi động FAnRoC 2026–2027
+URL: https://fschool.fpt.edu.vn/fpt-school-long-van-khoi-dong-fanroc-2026-2027/
+
+FPT School Long Văn tổ chức FAnRoC 2026–2027, một cuộc thi về AI và Robotics dành cho học sinh. Sự kiện này sẽ diễn ra tại Gia Lai, với sự tham gia của hơn 2.000 học sinh từ nhiều trường. Chương trình nhằm khuyến khích sáng tạo và phát triển kỹ năng công nghệ cho học sinh, tạo cơ hội trải nghiệm thực tế trong lĩnh vực công nghệ.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/564a914a332d4401/tmp/outputs/images/fschool_news_07/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/564a914a332d4401/tmp/outputs/images/fschool_news_07/img_02.webp

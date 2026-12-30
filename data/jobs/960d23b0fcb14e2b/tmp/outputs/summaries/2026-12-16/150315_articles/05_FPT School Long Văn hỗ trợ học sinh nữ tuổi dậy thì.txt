@@ -1,0 +1,8 @@
+Title: FPT School Long Văn hỗ trợ học sinh nữ tuổi dậy thì
+URL: https://fschool.fpt.edu.vn/fpt-school-long-van-workshop-tam-ly-hieu-minh-yeu-minh/
+
+FPT School Long Văn tổ chức workshop 'Hiểu mình - Yêu mình' nhằm hỗ trợ học sinh nữ trong giai đoạn dậy thì. Chương trình do giảng viên Nguyễn Thị Thúy Trang dẫn dắt, tập trung vào việc giúp các em nhận thức về bản thân và phát triển cảm xúc tích cực. Đây là hoạt động thiết thực, góp phần đồng hành cùng học sinh trong giai đoạn quan trọng này.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_05/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_05/img_02.webp

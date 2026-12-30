@@ -1,0 +1,8 @@
+Title: FPT School Bắc Giang tổ chức sinh hoạt chuyên môn tiếng Anh
+URL: https://fschool.fpt.edu.vn/sinh-hoat-chuyen-mon-tieng-anh-cap-thpt-tai-fpt-school-bac-giang/
+
+FPT School Bắc Giang đã đăng cai sinh hoạt chuyên môn tiếng Anh cấp THPT năm học 2026-2027. Sự kiện nhằm tạo cơ hội cho giáo viên trao đổi, nâng cao kỹ năng giảng dạy, đồng thời kết nối với các trường trong khu vực ASEAN. Hoạt động này không chỉ giúp cải thiện chất lượng dạy và học mà còn thúc đẩy sự hợp tác giữa các giáo viên trong lĩnh vực giáo dục tiếng Anh.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_01/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_01/img_02.webp

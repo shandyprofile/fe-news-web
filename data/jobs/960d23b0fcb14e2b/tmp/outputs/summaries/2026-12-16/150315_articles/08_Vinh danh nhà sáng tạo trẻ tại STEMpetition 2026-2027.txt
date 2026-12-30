@@ -1,0 +1,8 @@
+Title: Vinh danh nhà sáng tạo trẻ tại STEMpetition 2026-2027
+URL: https://fschool.fpt.edu.vn/chung-ket-stempetition-2026-2027-fpt-school-long-van/
+
+Sự kiện STEMpetition 2026-2027 đã diễn ra tại FPT School Long Vân, vinh danh những học sinh xuất sắc trong lĩnh vực sáng tạo công nghệ. Các giải thưởng được trao cho những ý tưởng đổi mới, góp phần vào việc ứng dụng công nghệ trong cuộc sống. Đây là cơ hội để học sinh thể hiện khả năng và đam mê của mình trong lĩnh vực STEM.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_08/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_08/img_02.webp

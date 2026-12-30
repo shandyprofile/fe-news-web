@@ -1,0 +1,8 @@
+Title: Khám Phá Hiện Tượng Giao Thoa Sóng Tại FPT School Hải Phòng
+URL: https://fschool.fpt.edu.vn/fpt-school-hai-phong-hien-tuong-giao-thoa-song/
+
+Học sinh lớp 11A5 FPT School Hải Phòng đã tham gia hoạt động khám phá hiện tượng giao thoa sóng trong môn Vật lý. Qua các thí nghiệm thực tế, các em đã tìm hiểu sâu về lý thuyết và ứng dụng của hiện tượng này, từ đó phát triển tư duy khoa học và kỹ năng thực hành.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_02/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_02/img_02.webp

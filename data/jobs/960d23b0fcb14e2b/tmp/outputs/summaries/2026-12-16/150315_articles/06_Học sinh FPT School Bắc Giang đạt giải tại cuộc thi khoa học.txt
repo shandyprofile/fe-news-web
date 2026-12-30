@@ -1,0 +1,8 @@
+Title: Học sinh FPT School Bắc Giang đạt giải tại cuộc thi khoa học
+URL: https://fschool.fpt.edu.vn/fpt-school-bac-giang-nghien-cuu-khoa-hoc-ky-thuat-cap-thanh-pho-2026-2027/
+
+Học sinh FPT School Bắc Giang đã xuất sắc giành giải Nhì và giải Ba tại cuộc thi Nghiên cứu khoa học, kỹ thuật cấp thành phố dành cho học sinh THCS và THPT năm học 2026–2027. Cuộc thi này khuyến khích sự sáng tạo và phát triển ý tưởng nghiên cứu trong học sinh, góp phần nâng cao chất lượng giáo dục tại địa phương.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_06/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_06/img_02.webp

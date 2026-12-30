@@ -1,0 +1,12 @@
+# FE News Crawl Log | file=2026-12-29-ses-2.txt | job=abb8da3c37884911 | trigger=SCHEDULE | started_date=2026-12-29
+[09:25:10] [INFO-SCHEDULE] [JOB-START] Queued crawl job abb8da3c37884911 | sources=1 file=2026-12-29-ses-2.txt
+[09:25:10] [INFO-SCHEDULE] [JOB-START] Worker started crawl job abb8da3c37884911 | sources=1 file=2026-12-29-ses-2.txt
+[09:25:10] [INFO-SCHEDULE] [JOB-INFO] Prepared isolated crawl job configuration | sources=1
+[09:25:10] [INFO-SCHEDULE] [JOB-INFO] Initialized internal crawl engine (1 web, 0 RSS) | model=gpt-4o-mini hours=24.0
+[09:25:11] [INFO-SCHEDULE] [JOB-INFO] Discovering article links for web source | site=fschool_news url=https://fschool.fpt.edu.vn/news/
+[09:25:29] [INFO-SCHEDULE] [JOB-INFO] Capturing screenshots for 15 article(s) | site=fschool_news
+[09:26:27] [INFO-SCHEDULE] [JOB-INFO] Screening 15 captured article(s) with Vision AI | site=fschool_news model=gpt-4o-mini
+[09:26:41] [INFO-SCHEDULE] [BIZ-003] Filtered non-article or out-of-window pages | site=fschool_news kept=9 filtered=6
+[09:27:05] [INFO-SCHEDULE] [JOB-INFO] Summarizing 9 article(s) with OpenAI | site=fschool_news model=gpt-4o-mini
+[09:27:10] [WARN-SCHEDULE] [JOB-STOP] Stop requested by administrator for crawl job abb8da3c37884911
+[09:27:11] [WARN-SCHEDULE] [JOB-STOP] Crawl job abb8da3c37884911 stopped by administrator

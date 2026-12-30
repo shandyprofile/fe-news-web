@@ -1,0 +1,8 @@
+Title: FPT School Cầu Giấy công bố học bổng 15 tỷ đồng
+URL: https://fschool.fpt.edu.vn/fpt-school-cau-giay-cong-bo-quy-uu-dai-hoc-bong-len-toi-15-ty-dong/
+
+FPT School Cầu Giấy vừa công bố quỹ ưu đãi và học bổng lên tới 15 tỷ đồng cho năm học 2027-2028. Trường sẽ tuyển sinh 600 học sinh, với 70% học bổng toàn phần cho các khối 1 và 6. Đây là một phần trong nỗ lực phát triển giáo dục và hỗ trợ học sinh có hoàn cảnh khó khăn.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/564a914a332d4401/tmp/outputs/images/fschool_news_02/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/564a914a332d4401/tmp/outputs/images/fschool_news_02/img_02.webp

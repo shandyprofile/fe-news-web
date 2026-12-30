@@ -1,0 +1,8 @@
+# FE News Crawl Log | file=2026-12-29-ses-3.txt | job=93fb963f10b6419f | trigger=SCHEDULE | started_date=2026-12-29
+[09:48:03] [INFO-SCHEDULE] [JOB-START] Queued crawl job 93fb963f10b6419f | sources=1 file=2026-12-29-ses-3.txt
+[09:48:03] [INFO-SCHEDULE] [JOB-START] Worker started crawl job 93fb963f10b6419f | sources=1 file=2026-12-29-ses-3.txt
+[09:48:03] [INFO-SCHEDULE] [JOB-INFO] Prepared isolated crawl job configuration | sources=1
+[09:48:03] [INFO-SCHEDULE] [JOB-INFO] Initialized internal crawl engine (1 web, 0 RSS) | model=gpt-4o-mini hours=24.0
+[09:48:04] [INFO-SCHEDULE] [JOB-INFO] Discovering article links for web source | site=fschool_news url=https://fschool.fpt.edu.vn/news/
+[09:48:09] [WARN-SCHEDULE] [JOB-STOP] Stop requested by administrator for crawl job 93fb963f10b6419f
+[09:48:09] [WARN-SCHEDULE] [JOB-STOP] Crawl job 93fb963f10b6419f stopped by administrator

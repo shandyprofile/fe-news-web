@@ -1,0 +1,197 @@
+{
+  "model": "gpt-4o-mini",
+  "pricing_per_1m_usd": {
+    "input": 0.15,
+    "cached": 0.075,
+    "output": 0.6
+  },
+  "max_cost_usd": 2.0,
+  "totals": {
+    "input_tokens": 439912,
+    "cached_tokens": 0,
+    "output_tokens": 1241,
+    "calls": 17,
+    "cost_usd": 0.0667314
+  },
+  "per_source": {
+    "fschool_news": {
+      "input_tokens": 439912,
+      "cached_tokens": 0,
+      "output_tokens": 1241,
+      "calls": 17,
+      "cost_usd": 0.0667314
+    }
+  },
+  "calls": [
+    {
+      "ts": "2026-12-29 09:26:30",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/fpt-school-tour-2027-2028-fpt-sch",
+      "in": 25886,
+      "cached": 0,
+      "out": 64,
+      "cost_usd": 0.003921,
+      "running_total_usd": 0.003921
+    },
+    {
+      "ts": "2026-12-29 09:26:31",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/workshop-biet-on-va-yeu-thuong-fp",
+      "in": 25886,
+      "cached": 0,
+      "out": 67,
+      "cost_usd": 0.003923,
+      "running_total_usd": 0.007844
+    },
+    {
+      "ts": "2026-12-29 09:26:31",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/hoc-phi-chinh-thuc-fpt-da-nang/",
+      "in": 25886,
+      "cached": 0,
+      "out": 59,
+      "cost_usd": 0.003918,
+      "running_total_usd": 0.011763
+    },
+    {
+      "ts": "2026-12-29 09:26:33",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/ban-ket-fpt-khoi-nguon-vo-viet-20",
+      "in": 25886,
+      "cached": 0,
+      "out": 64,
+      "cost_usd": 0.003921,
+      "running_total_usd": 0.015684
+    },
+    {
+      "ts": "2026-12-29 09:26:34",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/fsc-soc-trang-vinh-danh-fschooler",
+      "in": 25886,
+      "cached": 0,
+      "out": 54,
+      "cost_usd": 0.003915,
+      "running_total_usd": 0.019599
+    },
+    {
+      "ts": "2026-12-29 09:26:34",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/rung-chuong-vang-khoi-thpt-fpt-sc",
+      "in": 25886,
+      "cached": 0,
+      "out": 75,
+      "cost_usd": 0.003928,
+      "running_total_usd": 0.023527
+    },
+    {
+      "ts": "2026-12-29 09:26:35",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/fschoolers-soc-trang-khoi-nguon-v",
+      "in": 25886,
+      "cached": 0,
+      "out": 57,
+      "cost_usd": 0.003917,
+      "running_total_usd": 0.027444
+    },
+    {
+      "ts": "2026-12-29 09:26:37",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/van-xuan-sac-mau-2027-cuoc-thi-ve",
+      "in": 25886,
+      "cached": 0,
+      "out": 85,
+      "cost_usd": 0.003934,
+      "running_total_usd": 0.031378
+    },
+    {
+      "ts": "2026-12-29 09:26:37",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/fschool-hau-giang-tham-gia-khoi-n",
+      "in": 25886,
+      "cached": 0,
+      "out": 78,
+      "cost_usd": 0.00393,
+      "running_total_usd": 0.035308
+    },
+    {
+      "ts": "2026-12-29 09:26:38",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/fpt-school-vinh-xuat-sac-gianh-cu",
+      "in": 25886,
+      "cached": 0,
+      "out": 67,
+      "cost_usd": 0.003923,
+      "running_total_usd": 0.039231
+    },
+    {
+      "ts": "2026-12-29 09:26:39",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/thuc-don-ban-tru-tuan-5-thang-12-",
+      "in": 25886,
+      "cached": 0,
+      "out": 66,
+      "cost_usd": 0.003922,
+      "running_total_usd": 0.043153
+    },
+    {
+      "ts": "2026-12-29 09:26:39",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/tu-sach-cho-em-tai-fpt-school-tha",
+      "in": 25886,
+      "cached": 0,
+      "out": 54,
+      "cost_usd": 0.003915,
+      "running_total_usd": 0.047069
+    },
+    {
+      "ts": "2026-12-29 09:26:41",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/nguyen-hoang-diem-ngoc-10t2-fpt-s",
+      "in": 25886,
+      "cached": 0,
+      "out": 67,
+      "cost_usd": 0.003923,
+      "running_total_usd": 0.050992
+    },
+    {
+      "ts": "2026-12-29 09:26:41",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/fschoolers-soc-trang-vao-chung-ke",
+      "in": 25886,
+      "cached": 0,
+      "out": 55,
+      "cost_usd": 0.003916,
+      "running_total_usd": 0.054908
+    },
+    {
+      "ts": "2026-12-29 09:26:41",
+      "source": "fschool_news",
+      "action": "screen:https://fschool.fpt.edu.vn/an-toan-hoc-duong-fpt-school-bac-",
+      "in": 25886,
+      "cached": 0,
+      "out": 57,
+      "cost_usd": 0.003917,
+      "running_total_usd": 0.058825
+    },
+    {
+      "ts": "2026-12-29 09:27:08",
+      "source": "fschool_news",
+      "action": "sum:https://fschool.fpt.edu.vn/fsc-soc-trang-vinh-danh-fschooler",
+      "in": 25810,
+      "cached": 0,
+      "out": 133,
+      "cost_usd": 0.003951,
+      "running_total_usd": 0.062776
+    },
+    {
+      "ts": "2026-12-29 09:27:11",
+      "source": "fschool_news",
+      "action": "sum:https://fschool.fpt.edu.vn/fschoolers-soc-trang-khoi-nguon-v",
+      "in": 25812,
+      "cached": 0,
+      "out": 139,
+      "cost_usd": 0.003955,
+      "running_total_usd": 0.066731
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+Title: FPT School Bắc Giang tổ chức giao lưu nghệ thuật cựu chiến binh
+URL: https://fschool.fpt.edu.vn/fpt-school-bac-giang-giao-luu-nghe-thuat-cuu-chien-binh/
+
+Nhân kỷ niệm 82 năm Ngày thành lập Quân đội nhân dân Việt Nam, FPT School Bắc Giang đã tổ chức chương trình giao lưu nghệ thuật với cựu chiến binh. Sự kiện nhằm tôn vinh những đóng góp của các thế hệ đi trước và khơi dậy tinh thần yêu nước trong học sinh, góp phần xây dựng đất nước.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_03/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/960d23b0fcb14e2b/tmp/outputs/images/fschool_news_03/img_02.webp

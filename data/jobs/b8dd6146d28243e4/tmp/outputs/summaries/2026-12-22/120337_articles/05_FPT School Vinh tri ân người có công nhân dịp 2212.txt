@@ -1,0 +1,8 @@
+Title: FPT School Vinh tri ân người có công nhân dịp 22/12
+URL: https://fschool.fpt.edu.vn/fpt-school-vinh-to-chuc-hoat-dong-tri-an-nguoi-co-cong-lan-toa-truyen-thong-den-on-dap-nghia/
+
+FPT School Vinh tổ chức hoạt động tri ân người có công nhằm kỷ niệm ngày thành lập Quân đội Nhân dân Việt Nam 22/12. Sự kiện diễn ra tại Trung tâm Điều dưỡng thương binh Nghệ An, với sự tham gia của học sinh và các đại diện. Hoạt động này không chỉ thể hiện lòng biết ơn mà còn lan tỏa truyền thống 'Đền ơn đáp nghĩa' trong cộng đồng.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/b8dd6146d28243e4/tmp/outputs/images/fschool_news_05/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/b8dd6146d28243e4/tmp/outputs/images/fschool_news_05/img_02.webp

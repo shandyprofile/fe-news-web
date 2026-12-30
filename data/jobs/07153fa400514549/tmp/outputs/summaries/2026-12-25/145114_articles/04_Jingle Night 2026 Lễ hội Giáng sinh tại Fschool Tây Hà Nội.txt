@@ -1,0 +1,8 @@
+Title: Jingle Night 2026: Lễ hội Giáng sinh tại Fschool Tây Hà Nội
+URL: https://fschool.fpt.edu.vn/mon-qua-giang-sinh-tai-fschool-tay-ha-noi/
+
+Sự kiện Jingle Night 2026 diễn ra tại trường THPT FPT Tây Hà Nội, mang đến không khí Giáng sinh rực rỡ với âm nhạc và các hoạt động thú vị. Đây là dịp để học sinh Fschool thể hiện tài năng và kết nối với nhau trong không gian lễ hội đầy sắc màu, tạo nên những kỷ niệm đáng nhớ.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/07153fa400514549/tmp/outputs/images/fschool_news_04/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/07153fa400514549/tmp/outputs/images/fschool_news_04/img_02.webp

@@ -1,0 +1,8 @@
+Title: STEMPETITION 2026-2027: Chung kết tại FPT School Sóc Trăng
+URL: https://fschool.fpt.edu.vn/stempetition-2026-2027-chung-ket-fsc-soc-trang/
+
+Vòng chung kết STEMPETITION 2026-2027 diễn ra tại FPT School Sóc Trăng đã giới thiệu 14 dự án sáng tạo từ học sinh. Sự kiện không chỉ khuyến khích tinh thần sáng tạo mà còn tạo cơ hội cho các FSchooers thể hiện năng lực nghiên cứu và phát triển ý tưởng. Các dự án được đánh giá cao về tính ứng dụng và sự sáng tạo.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/e5cc32a2aa074c04/tmp/outputs/images/fschool_news_01/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/e5cc32a2aa074c04/tmp/outputs/images/fschool_news_01/img_02.webp

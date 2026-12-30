@@ -1,0 +1,8 @@
+Title: FPT School Bắc Giang tri ân liệt sĩ tại Đình Kế
+URL: https://fschool.fpt.edu.vn/fpt-school-bac-giang-tri-an-tai-nghia-trang-liet-si/
+
+Nhân kỷ niệm 82 năm Ngày thành lập Quân đội nhân dân Việt Nam, thầy trò FPT School Bắc Giang đã tổ chức lễ tri ân tại Nghĩa trang Liệt sĩ Đình Kế vào ngày 19/12. Sự kiện nhằm tưởng nhớ và tri ân những hy sinh của các liệt sĩ, đồng thời giáo dục học sinh về lòng yêu nước và trách nhiệm với quê hương.
+
+Images:
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/07153fa400514549/tmp/outputs/images/fschool_news_01/img_01.webp
+- /Users/shandy/Documents/FU/MyProjects/FUNew/Orchestrator Agent/fe-news-web/data/jobs/07153fa400514549/tmp/outputs/images/fschool_news_01/img_02.webp
