@@ -14,7 +14,7 @@
           <p class="text-muted mb-0">Preview the newsletter and copy it into Outlook or Gmail.</p>
         </div>
         <div class="row gap-2 align-items-center">
-          <div class="row align-items-center" style="width: 100%;">
+          <div class="row align-items-center w-100">
             <div class="col-4">
               <a href="/fe-news" class="btn btn-outline-secondary btn-sm">Back</a>
             </div>
@@ -34,42 +34,52 @@
       </div>
 
       <div class="panel-body">
-
-
         <div id="newsletterTemplate">
           <table width="760" cellspacing="0" cellpadding="0" border="0" bgcolor="#eef5e6"
-            style="width:760px; margin:0 auto; background-color:#eef5e6; background:#eef5e6; font-family:Arial,sans-serif;">
-            <tr bgcolor="#eef5e6" style="background-color:#eef5e6;">
-              <td colspan="2" class="p-0" bgcolor="#eef5e6" style="padding:0; background-color:#eef5e6;">
+            style="width:760px; margin:0 auto; background-color:#eef5e6; font-family:'Calibri', Arial, sans-serif;">
+            <!-- Banner -->
+            <tr>
+              <td colspan="2" bgcolor="#eef5e6" style="padding:0;">
                 <img id="newsletterBannerImg" src="/images/categories/banner.png"
                   data-default-src="/images/categories/banner.png" width="760" style="display:block; width:100%;"
                   alt="FE News Banner">
               </td>
             </tr>
-            <tr bgcolor="#eef5e6" style="font-size:12px; font-family:Arial; background-color:#eef5e6;">
-              <td bgcolor="#eef5e6" style="padding:10px 15px; width: 300px; background-color:#eef5e6;">Bản tin nội bộ
-                của Tổ chức Giáo dục FPT</td>
-              <td align="right" bgcolor="#eef5e6" style="padding:10px 15px; background-color:#eef5e6;">
-                Số {{ newsletter.id }} {{ published_date_label }}
+
+            <!-- Sub-header: Text trái / phải -->
+            <tr>
+              <td colspan="2" bgcolor="#eef5e6"
+                style="padding:10px 15px; font-size:15px; font-family:'Calibri', Arial, sans-serif;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+                  <tr>
+                    <td align="left" style="text-align:left; font-family:'Calibri', Arial, sans-serif;">
+                      Bản tin nội bộ của Tổ chức Giáo dục FPT
+                    </td>
+                    <td align="right" style="text-align:right; font-family:'Calibri', Arial, sans-serif;">
+                      Số {{ newsletter.id }} {{ published_date_label }}
+                    </td>
+                  </tr>
+                </table>
               </td>
             </tr>
 
+            <!-- Grouped News -->
             {% for group in groups %}
-            <tr bgcolor="#eef5e6" style="border-top:1px solid #bbb; background-color:#eef5e6;">
-              <td colspan="2" bgcolor="#eef5e6" style="background-color:#eef5e6;">
+            <tr>
+              <td colspan="2" bgcolor="#eef5e6" style="border-top:1px solid #bbb;">
                 {% if group.category.image_url %}
                 <img src="{{ group.category.image_url | safe_image_url }}" height="75"
                   alt="{{ group.category.category }}" data-image-fallback="true"
-                  data-fallback-src="{{ default_image_url }}">
+                  data-fallback-src="{{ default_image_url }}" style="display:block;">
                 {% else %}
-                <h3 style="padding:10px 15px; margin:0;">{{ group.category.category }}</h3>
+                <h3 style="padding:10px 15px; margin:0; font-family:'Calibri', Arial, sans-serif;">{{
+                  group.category.category }}</h3>
                 {% endif %}
               </td>
             </tr>
             {% for news in group.news_items %}
-            <tr bgcolor="#eef5e6" style="padding-top:5px; background-color:#eef5e6;">
-              <td valign="top" width="300" bgcolor="#eef5e6"
-                style="width:300px; min-width:300px; max-width:300px; background-color:#eef5e6;">
+            <tr>
+              <td valign="top" width="300" bgcolor="#eef5e6" style="width:300px; padding-top:5px;">
                 {% if news.image_url %}
                 <img src="{{ news.image_url | safe_image_url }}" width="300" alt="{{ news.title }}"
                   style="width:300px; display:block; border:1px solid #ddd;" data-image-fallback="true"
@@ -77,18 +87,17 @@
                 {% endif %}
               </td>
               <td valign="top" bgcolor="#eef5e6"
-                style="padding-left:20px; padding-right:10px; background-color:#eef5e6;">
-                <div style="font-size:16px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
+                style="padding:5px 10px 0 20px; font-family:'Calibri', Arial, sans-serif;">
+                <div style="font-size:25px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
                   {{ news.title }}
                 </div>
-                <div
-                  style="font-size:14px; line-height:1.5; color:#333; text-align: justify; text-justify: inter-word; word-spacing: normal;">
+                <div style="font-size:20px; line-height:1.5; color:#333; text-align:justify;">
                   {{ news.summary or "" }}
                 </div>
                 {% if news.source_url %}
                 <div style="margin-top:12px;">
                   <a href="{{ news.source_url }}" target="_blank" rel="noopener noreferrer"
-                    style="color:#0066cc; font-size:14px; font-weight:bold; text-decoration:none;">
+                    style="color:#0066cc; font-size:20px; font-weight:bold; text-decoration:none;">
                     (+) Xem chi tiết
                   </a>
                 </div>
@@ -98,16 +107,17 @@
             {% endfor %}
             {% endfor %}
 
+            <!-- Uncategorized News -->
             {% if uncategorized_news | length > 0 %}
-            <tr bgcolor="#eef5e6" style="border-top:1px solid #bbb; background-color:#eef5e6;">
-              <td colspan="2" bgcolor="#eef5e6" style="padding:10px 15px; font-weight:bold; background-color:#eef5e6;">
+            <tr>
+              <td colspan="2" bgcolor="#eef5e6"
+                style="border-top:1px solid #bbb; padding:10px 15px; font-weight:bold; font-family:'Calibri', Arial, sans-serif;">
                 Khác
               </td>
             </tr>
             {% for news in uncategorized_news %}
-            <tr bgcolor="#eef5e6" style="padding-top:5px; background-color:#eef5e6;">
-              <td valign="top" width="300" bgcolor="#eef5e6"
-                style="width:300px; min-width:300px; max-width:300px; background-color:#eef5e6;">
+            <tr>
+              <td valign="top" width="300" bgcolor="#eef5e6" style="width:300px; padding-top:5px;">
                 {% if news.image_url %}
                 <img src="{{ news.image_url | safe_image_url }}" width="300" alt="{{ news.title }}"
                   style="width:300px; display:block; border:1px solid #ddd;" data-image-fallback="true"
@@ -115,12 +125,11 @@
                 {% endif %}
               </td>
               <td valign="top" bgcolor="#eef5e6"
-                style="padding-left:20px; padding-right:10px; background-color:#eef5e6;">
+                style="padding:5px 10px 0 20px; font-family:'Calibri', Arial, sans-serif;">
                 <div style="font-size:16px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
                   {{ news.title }}
                 </div>
-                <div
-                  style="font-size:14px; line-height:1.5; color:#333; text-align: justify; text-justify: inter-word; word-spacing: normal;">
+                <div style="font-size:14px; line-height:1.5; color:#333; text-align:justify;">
                   {{ news.summary or "" }}
                 </div>
                 {% if news.source_url %}
@@ -136,15 +145,17 @@
             {% endfor %}
             {% endif %}
 
-            <tr id="aiDisclaimerRow" bgcolor="#eef5e6" style="background-color:#eef5e6;">
-              <td colspan="2" class="p-2" align="right" bgcolor="#eef5e6"
-                style="padding:8px 15px; background-color:#eef5e6;">
-                <span id="aiDisclaimerText" style="float: right; font-style: italic; font-weight: bold;">Nội dung sử
-                  dụng AI</span>
+            <!-- AI Disclaimer -->
+            <tr id="aiDisclaimerRow">
+              <td colspan="2" align="right" bgcolor="#eef5e6"
+                style="padding:8px 15px; font-family:'Calibri', Arial, sans-serif; font-style:italic; font-weight:bold;">
+                <span id="aiDisclaimerText">Nội dung sử dụng AI</span>
               </td>
             </tr>
-            <tr bgcolor="#eef5e6" style="background-color:#eef5e6;">
-              <td colspan="2" class="p-0" bgcolor="#eef5e6" style="padding:0; background-color:#eef5e6;">
+
+            <!-- Footer -->
+            <tr>
+              <td colspan="2" bgcolor="#eef5e6" style="padding:0;">
                 <img id="newsletterFooterImg" src="/images/categories/footer.png"
                   data-default-src="/images/categories/footer.png" width="760" style="display:block; width:100%;"
                   alt="FE News Footer">
@@ -153,6 +164,7 @@
           </table>
         </div>
 
+        <!-- Controls -->
         <div class="border rounded p-3 mt-3 mb-3 bg-light">
           <div class="row g-2 align-items-end">
             <div class="col-md-5">
