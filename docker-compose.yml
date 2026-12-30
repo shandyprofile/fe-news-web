@@ -1,6 +1,7 @@
 services:
   app:
     user: "1000:1000"
+    shm_size: "1gb"
     build:
       context: .
       target: base

@@ -319,34 +319,69 @@ class ListingHarvester:
             except Exception:
                 pass
 
+    @staticmethod
+    def _ensure_writable_runtime_home() -> None:
+        """Guarantee writable HOME/XDG dirs for Node driver (`os.homedir()`) and Chromium on Linux containers."""
+        raw_home = (os.environ.get("HOME") or "").strip()
+        needs_fallback = not raw_home or raw_home == "/"
+        if not needs_fallback:
+            home_path = Path(raw_home)
+            try:
+                home_path.mkdir(parents=True, exist_ok=True)
+                needs_fallback = not os.access(str(home_path), os.W_OK)
+            except OSError:
+                needs_fallback = True
+
+        if needs_fallback:
+            uid_suffix = str(os.getuid()) if hasattr(os, "getuid") else "user"
+            fallback_root = Path("/tmp") / f"fe-news-pw-{uid_suffix}"
+            home_dir = fallback_root / "home"
+            cache_dir = fallback_root / "cache"
+            config_dir = fallback_root / "config"
+            for folder in (home_dir, cache_dir, config_dir):
+                folder.mkdir(parents=True, exist_ok=True)
+            os.environ["HOME"] = str(home_dir)
+            os.environ.setdefault("XDG_CACHE_HOME", str(cache_dir))
+            os.environ.setdefault("XDG_CONFIG_HOME", str(config_dir))
+        else:
+            for env_key, sub in (("XDG_CACHE_HOME", ".cache"), ("XDG_CONFIG_HOME", ".config")):
+                val = (os.environ.get(env_key) or "").strip()
+                if val:
+                    try:
+                        Path(val).mkdir(parents=True, exist_ok=True)
+                    except OSError:
+                        os.environ[env_key] = str(Path(os.environ["HOME"]) / sub)
+
     async def _init_browser(self):
+        self._ensure_writable_runtime_home()
         launch_args = [
             '--disable-blink-features=AutomationControlled',
             '--disable-dev-shm-usage',
+            '--disable-setuid-sandbox',
+            '--disable-gpu',
             '--no-sandbox',
         ]
         if os.getenv("USE_PATCHRIGHT", "true").lower() in ("1", "true", "yes"):
+            pw = None
             try:
                 from patchright.async_api import async_playwright as _patch_ap
 
                 pw = await _patch_ap().start()
-                try:
-                    browser = await pw.chromium.launch(headless=self.headless, args=launch_args)
-                    context = await browser.new_context(
-                        viewport={"width": self.viewport_width, "height": self.viewport_height},
-                        locale="en-US",
-                    )
-                    self._playwright = pw
-                    self._browser = browser
-                    self._context = context
-                    return
-                except Exception:
+                browser = await pw.chromium.launch(headless=self.headless, args=launch_args)
+                context = await browser.new_context(
+                    viewport={"width": self.viewport_width, "height": self.viewport_height},
+                    locale="en-US",
+                )
+                self._playwright = pw
+                self._browser = browser
+                self._context = context
+                return
+            except Exception:
+                if pw is not None:
                     try:
                         await pw.stop()
                     except Exception:
                         pass
-            except ImportError:
-                pass
 
         from playwright.async_api import async_playwright as _ap
 

@@ -452,3 +452,54 @@ def test_listing_harvester_init_failure_does_not_deadlock(tmp_path: Path) -> Non
                 screenshot_dir=str(tmp_path / "shots"),
                 image_dir=str(tmp_path / "imgs"),
             )
+
+
+def test_listing_harvester_repairs_unmapped_uid_home_and_falls_back_from_patchright(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    import os
+    from unittest.mock import AsyncMock, MagicMock
+    from app.infrastructure.crawling.listing_harvester import ListingHarvester
+
+    # Simulate unmapped Docker UID (empty HOME)
+    monkeypatch.setenv("HOME", "")
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+
+    ListingHarvester._ensure_writable_runtime_home()
+    repaired_home = Path(os.environ["HOME"])
+    assert repaired_home.is_dir()
+    assert os.access(str(repaired_home), os.W_OK)
+
+    # Simulate patchright driver failing at `.start()` ("Connection closed while reading from the driver")
+    # and verify seamless fallback to standard playwright Chromium
+    broken_patch_mgr = MagicMock()
+    broken_patch_mgr.start = AsyncMock(
+        side_effect=RuntimeError("Connection closed while reading from the driver")
+    )
+
+    fake_context = MagicMock()
+    fake_browser = MagicMock()
+    fake_browser.new_context = AsyncMock(return_value=fake_context)
+    fake_pw = MagicMock()
+    fake_pw.chromium.launch = AsyncMock(return_value=fake_browser)
+    ok_pw_mgr = MagicMock()
+    ok_pw_mgr.start = AsyncMock(return_value=fake_pw)
+
+    dummy = MagicMock(spec=ListingHarvester)
+    dummy.headless = True
+    dummy.viewport_width = 1280
+    dummy.viewport_height = 800
+    dummy._ensure_writable_runtime_home = ListingHarvester._ensure_writable_runtime_home
+
+    with (
+        patch("patchright.async_api.async_playwright", return_value=broken_patch_mgr),
+        patch("playwright.async_api.async_playwright", return_value=ok_pw_mgr),
+    ):
+        asyncio.run(ListingHarvester._init_browser(dummy))
+
+    assert dummy._playwright is fake_pw
+    assert dummy._browser is fake_browser
+    assert dummy._context is fake_context
