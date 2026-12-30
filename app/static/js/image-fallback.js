@@ -4,7 +4,10 @@
 document.addEventListener("error", (event) => {
   const image = event.target;
   if (!(image instanceof HTMLImageElement)) return;
-  const fallback = image.dataset.imageFallback;
+  const rawFlag = image.dataset.imageFallback;
+  const fallback =
+    image.dataset.fallbackSrc ||
+    (rawFlag && rawFlag !== "true" ? rawFlag : "");
   if (!fallback || image.dataset.fallbackApplied === "true") return;
 
   image.dataset.fallbackApplied = "true";

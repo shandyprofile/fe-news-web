@@ -323,16 +323,24 @@ def fe_news_preview_template(
     )
 
 
-@router.post("/publish/{newsletter_id}", response_class=RedirectResponse)
+@router.post("/publish/{newsletter_id}", response_model=None)
 def fe_news_publish_newsletter(
     newsletter_id: int,
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_web_admin)],
     csrf_token: str = Form(""),
-) -> RedirectResponse:
+) -> JSONResponse | RedirectResponse:
     """Explicitly publish a curated newsletter."""
     verify_csrf_token(request, principal, csrf_token)
-    _newsletters_uc(request).publish_newsletter(newsletter_id, published_by=principal.user_id)
+    published = _newsletters_uc(request).publish_newsletter(
+        newsletter_id,
+        published_by=principal.user_id,
+    )
+    accept = (request.headers.get("accept") or "").lower()
+    if "application/json" in accept:
+        if published is None:
+            return JSONResponse({"error": "Newsletter not found."}, status_code=404)
+        return JSONResponse({"success": True, "status": published.status})
     return RedirectResponse(url=f"/fe-news/get-template/{newsletter_id}", status_code=303)
 
 

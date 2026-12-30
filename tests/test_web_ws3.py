@@ -483,6 +483,24 @@ def test_newsletter_template_temporary_banner_footer_upload(
     assert 'id="toggleAiDisclaimer"' in preview_html
     assert 'id="inputAiDisclaimerText"' in preview_html
     assert "Nội dung sử dụng AI" in preview_html
+    assert 'bgcolor="#eef5e6"' in preview_html
+    assert "background-color:#eef5e6" in preview_html
+    assert 'execCommand("copy")' in preview_html
+    assert "Publish Newsletter" not in preview_html
+    assert f'data-newsletter-id="{nl_id}"' in preview_html
+    assert 'data-newsletter-status="draft"' in preview_html
+
+    # AJAX publish triggered by Copy Template returns JSON and transitions status to published
+    ajax_pub = client.post(
+        f"/fe-news/publish/{nl_id}",
+        data={"csrf_token": admin_csrf},
+        headers={"Accept": "application/json", "X-CSRF-Token": admin_csrf},
+    )
+    assert ajax_pub.status_code == 200
+    assert ajax_pub.json()["status"] == "published"
+
+    published_preview = client.get(f"/fe-news/get-template/{nl_id}").text
+    assert 'data-newsletter-status="published"' in published_preview
 
 
 def test_news_management_created_by_list_add_and_edit_rules(

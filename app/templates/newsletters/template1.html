@@ -13,28 +13,20 @@
           </h2>
           <p class="text-muted mb-0">Preview the newsletter and copy it into Outlook or Gmail.</p>
         </div>
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-          <div class="d-flex gap-2 align-items-center" style="width: 100%;">
-            <a href="/fe-news" class="btn btn-outline-secondary btn-sm">Back</a>
-            {% if newsletter.status != 'published' %}
-            <div style="width: 150%;">
-              <form method="POST" action="/fe-news/publish/{{ newsletter.id }}" class="d-inline">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="btn btn-success btn-sm">
-                  <i class="bi bi-send-check"></i>
-                  Publish Newsletter
-                </button>
-              </form>
-              {% else %}
-              <span class="badge text-bg-success">Published</span>
-              {% endif %}
+        <div class="row gap-2 align-items-center">
+          <div class="row align-items-center" style="width: 100%;">
+            <div class="col-4">
+              <a href="/fe-news" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="col-8">
+              <button type="button" class="btn btn-primary btn-sm" id="btnCopyTemplate"
+                data-newsletter-id="{{ newsletter.id }}" data-newsletter-status="{{ newsletter.status or 'draft' }}">
+                <i class="bi bi-copy"></i>
+                Copy Template
+              </button>
             </div>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btnCopyTemplate">
-            <i class="bi bi-copy"></i>
-            Copy Template
-          </button>
-          <div class="input-group input-group-sm" style="max-width: 260px;">
+          <div class="col-10 input-group input-group-sm">
             <textarea class="form-control" name="content" id="scriptText" placeholder="Enter script here..."
               rows="1"></textarea>
           </div>
@@ -45,25 +37,26 @@
 
 
         <div id="newsletterTemplate">
-          <table width="760" cellspacing="0" cellpadding="0" border="0"
-            style="width:760px; margin:0 auto; background:#eef5e6; font-family:Arial,sans-serif;">
-            <tr>
-              <td colspan="2" class="p-0">
+          <table width="760" cellspacing="0" cellpadding="0" border="0" bgcolor="#eef5e6"
+            style="width:760px; margin:0 auto; background-color:#eef5e6; background:#eef5e6; font-family:Arial,sans-serif;">
+            <tr bgcolor="#eef5e6" style="background-color:#eef5e6;">
+              <td colspan="2" class="p-0" bgcolor="#eef5e6" style="padding:0; background-color:#eef5e6;">
                 <img id="newsletterBannerImg" src="/images/categories/banner.png"
                   data-default-src="/images/categories/banner.png" width="760" style="display:block; width:100%;"
                   alt="FE News Banner">
               </td>
             </tr>
-            <tr style="font-size:12px; font-family:Arial;">
-              <td style="padding:10px 15px; width: 300px;">Bản tin nội bộ của Tổ chức Giáo dục FPT</td>
-              <td align="right" style="padding:10px 15px;">
+            <tr bgcolor="#eef5e6" style="font-size:12px; font-family:Arial; background-color:#eef5e6;">
+              <td bgcolor="#eef5e6" style="padding:10px 15px; width: 300px; background-color:#eef5e6;">Bản tin nội bộ
+                của Tổ chức Giáo dục FPT</td>
+              <td align="right" bgcolor="#eef5e6" style="padding:10px 15px; background-color:#eef5e6;">
                 Số {{ newsletter.id }} {{ published_date_label }}
               </td>
             </tr>
 
             {% for group in groups %}
-            <tr style="border-top:1px solid #bbb;">
-              <td colspan="2">
+            <tr bgcolor="#eef5e6" style="border-top:1px solid #bbb; background-color:#eef5e6;">
+              <td colspan="2" bgcolor="#eef5e6" style="background-color:#eef5e6;">
                 {% if group.category.image_url %}
                 <img src="{{ group.category.image_url | safe_image_url }}" height="75"
                   alt="{{ group.category.category }}" data-image-fallback="true"
@@ -74,15 +67,17 @@
               </td>
             </tr>
             {% for news in group.news_items %}
-            <tr style="padding-top:5px">
-              <td valign="top" width="300" style="width:300px; min-width:300px; max-width:300px;">
+            <tr bgcolor="#eef5e6" style="padding-top:5px; background-color:#eef5e6;">
+              <td valign="top" width="300" bgcolor="#eef5e6"
+                style="width:300px; min-width:300px; max-width:300px; background-color:#eef5e6;">
                 {% if news.image_url %}
                 <img src="{{ news.image_url | safe_image_url }}" width="300" alt="{{ news.title }}"
                   style="width:300px; display:block; border:1px solid #ddd;" data-image-fallback="true"
                   data-fallback-src="{{ default_image_url }}">
                 {% endif %}
               </td>
-              <td valign="top" style="padding-left:20px; padding-right:10px">
+              <td valign="top" bgcolor="#eef5e6"
+                style="padding-left:20px; padding-right:10px; background-color:#eef5e6;">
                 <div style="font-size:16px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
                   {{ news.title }}
                 </div>
@@ -104,25 +99,28 @@
             {% endfor %}
 
             {% if uncategorized_news | length > 0 %}
-            <tr style="border-top:1px solid #bbb;">
-              <td colspan="2" style="padding:10px 15px; font-weight:bold;">
+            <tr bgcolor="#eef5e6" style="border-top:1px solid #bbb; background-color:#eef5e6;">
+              <td colspan="2" bgcolor="#eef5e6" style="padding:10px 15px; font-weight:bold; background-color:#eef5e6;">
                 Khác
               </td>
             </tr>
             {% for news in uncategorized_news %}
-            <tr style="padding-top:5px">
-              <td valign="top" width="300" style="width:300px; min-width:300px; max-width:300px;">
+            <tr bgcolor="#eef5e6" style="padding-top:5px; background-color:#eef5e6;">
+              <td valign="top" width="300" bgcolor="#eef5e6"
+                style="width:300px; min-width:300px; max-width:300px; background-color:#eef5e6;">
                 {% if news.image_url %}
                 <img src="{{ news.image_url | safe_image_url }}" width="300" alt="{{ news.title }}"
                   style="width:300px; display:block; border:1px solid #ddd;" data-image-fallback="true"
                   data-fallback-src="{{ default_image_url }}">
                 {% endif %}
               </td>
-              <td valign="top" style="padding-left:20px; padding-right:10px">
+              <td valign="top" bgcolor="#eef5e6"
+                style="padding-left:20px; padding-right:10px; background-color:#eef5e6;">
                 <div style="font-size:16px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
                   {{ news.title }}
                 </div>
-                <div style="font-size:14px; line-height:1.5; color:#333;">
+                <div
+                  style="font-size:14px; line-height:1.5; color:#333; text-align: justify; text-justify: inter-word; word-spacing: normal;">
                   {{ news.summary or "" }}
                 </div>
                 {% if news.source_url %}
@@ -138,14 +136,15 @@
             {% endfor %}
             {% endif %}
 
-            <tr id="aiDisclaimerRow">
-              <td colspan="2" class="p-2" align="right">
+            <tr id="aiDisclaimerRow" bgcolor="#eef5e6" style="background-color:#eef5e6;">
+              <td colspan="2" class="p-2" align="right" bgcolor="#eef5e6"
+                style="padding:8px 15px; background-color:#eef5e6;">
                 <span id="aiDisclaimerText" style="float: right; font-style: italic; font-weight: bold;">Nội dung sử
                   dụng AI</span>
               </td>
             </tr>
-            <tr>
-              <td colspan="2" class="p-0">
+            <tr bgcolor="#eef5e6" style="background-color:#eef5e6;">
+              <td colspan="2" class="p-0" bgcolor="#eef5e6" style="padding:0; background-color:#eef5e6;">
                 <img id="newsletterFooterImg" src="/images/categories/footer.png"
                   data-default-src="/images/categories/footer.png" width="760" style="display:block; width:100%;"
                   alt="FE News Footer">
@@ -313,22 +312,120 @@
       setFeedback(defaultNote, false);
     });
 
-    $("#btnCopyTemplate").on("click", async function () {
-      const btn = $(this);
-      const originalHtml = btn.html();
+    function buildExportHtml() {
       const exportClone = $("#newsletterTemplate").clone();
       if (!aiToggleEl.is(":checked") || !(aiInputEl.val() || "").trim()) {
         exportClone.find("#aiDisclaimerRow").remove();
       }
-      const html = ($("#scriptText").val() || "") + (exportClone.html() || "");
+      exportClone.find("img").each(function () {
+        const rawSrc = $(this).attr("src") || "";
+        if (rawSrc.startsWith("/") && !rawSrc.startsWith("//")) {
+          $(this).attr("src", window.location.origin + rawSrc);
+        }
+        $(this)
+          .removeAttr("data-image-fallback")
+          .removeAttr("data-fallback-src")
+          .removeAttr("data-default-src")
+          .removeAttr("data-fallback-applied");
+      });
+      return ($("#scriptText").val() || "") + (exportClone.html() || "");
+    }
+
+    async function copyRichHtmlToClipboard(html) {
+      const tempHolder = document.createElement("div");
+      tempHolder.innerHTML = html;
+      const plainText = tempHolder.innerText || tempHolder.textContent || "";
+
+      // 1. Secure Context API (https:// or http://localhost)
       if (navigator.clipboard && window.ClipboardItem) {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "text/html": new Blob([html], { type: "text/html" }),
-          }),
-        ]);
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              "text/html": new Blob([html], { type: "text/html" }),
+              "text/plain": new Blob([plainText], { type: "text/plain" }),
+            }),
+          ]);
+          return true;
+        } catch (_err) {
+          // Fall through to execCommand fallback below.
+        }
+      }
+
+      // 2. Non-HTTPS HTTP Server Fallback (e.g., http://167.254.64.96:3000)
+      const container = document.createElement("div");
+      container.setAttribute("contenteditable", "true");
+      container.style.position = "fixed";
+      container.style.left = "-99999px";
+      container.style.top = "0";
+      container.style.opacity = "0";
+      container.innerHTML = html;
+      document.body.appendChild(container);
+
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(container);
+      if (selection) {
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+
+      const handleCopyEvent = (evt) => {
+        if (evt.clipboardData) {
+          evt.clipboardData.setData("text/html", html);
+          evt.clipboardData.setData("text/plain", plainText);
+          evt.preventDefault();
+        }
+      };
+
+      document.addEventListener("copy", handleCopyEvent);
+      let copied = false;
+      try {
+        copied = document.execCommand("copy");
+      } catch (_err) {
+        copied = false;
+      } finally {
+        document.removeEventListener("copy", handleCopyEvent);
+        if (selection) {
+          selection.removeAllRanges();
+        }
+        document.body.removeChild(container);
+      }
+      return copied;
+    }
+
+    function publishNewsletterIfNeeded(btn) {
+      const currentStatus = (btn.attr("data-newsletter-status") || "").toLowerCase();
+      const newsletterId = btn.attr("data-newsletter-id");
+      if (!newsletterId || currentStatus === "published") {
+        return;
+      }
+      const csrfToken = typeof getCsrfToken === "function" ? getCsrfToken() : "";
+      $.ajax({
+        url: `/fe-news/publish/${encodeURIComponent(newsletterId)}`,
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        data: { csrf_token: csrfToken },
+        success() {
+          btn.attr("data-newsletter-status", "published");
+          $("#newsletterPublishedBadge").removeClass("d-none");
+        },
+      });
+    }
+
+    $("#btnCopyTemplate").on("click", async function () {
+      const btn = $(this);
+      const originalHtml = btn.html();
+      const html = buildExportHtml();
+      const ok = await copyRichHtmlToClipboard(html);
+      publishNewsletterIfNeeded(btn);
+      if (ok) {
         btn.html('<i class="bi bi-check2"></i> Copied!');
         setTimeout(() => btn.html(originalHtml), 1500);
+      } else {
+        setFeedback("Browser blocked clipboard copy. Please select the preview and press Ctrl+C / Cmd+C.", true);
       }
     });
   })();
