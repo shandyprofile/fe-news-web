@@ -17,7 +17,14 @@ COPY --from=uvbin /uv /uvx /bin/
 
 WORKDIR /app
 
-RUN groupadd --gid 1000 appuser \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        fonts-liberation \
+        fonts-noto-core \
+        libatomic1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 1000 appuser \
     && useradd --uid 1000 --gid 1000 --home-dir /app --shell /bin/sh appuser \
     && mkdir -p /app/data /app/uploads /app/logs /ms-playwright /tmp/pw-home /tmp/pw-cache /tmp/pw-config \
     && chown -R appuser:appuser /app \
