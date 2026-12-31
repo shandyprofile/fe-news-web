@@ -487,9 +487,7 @@ def test_newsletter_template_temporary_banner_footer_upload(
     assert "background-color:#eef5e6" in preview_html
     assert 'execCommand("copy")' in preview_html
     assert 'id="scriptText"' in preview_html
-    assert "resolveTrackingUrl" in preview_html
-    assert "mso-line-height-rule:exactly" in preview_html
-    assert "opacity:0.01" in preview_html
+    assert "${templateHtml}\\n${rawScript}" in preview_html
     assert "Publish Newsletter" not in preview_html
     assert f'data-newsletter-id="{nl_id}"' in preview_html
     assert 'data-newsletter-status="draft"' in preview_html

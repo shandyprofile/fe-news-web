@@ -27,142 +27,145 @@
             </div>
           </div>
           <div class="col-10 input-group input-group-sm">
-            <textarea class="form-control" name="content" id="scriptText"
-              placeholder="Tracking URL (https://tracker....)" rows="1"></textarea>
+            <textarea class="form-control" name="content" id="scriptText" placeholder="Enter script here..."
+              rows="1"></textarea>
           </div>
         </div>
       </div>
 
       <div class="panel-body">
-        <div id="newsletterTemplate">
-          <table width="760" cellspacing="0" cellpadding="0" border="0" bgcolor="#eef5e6"
-            style="width:760px; margin:0 auto; background-color:#eef5e6; font-family:'Calibri', Arial, sans-serif;">
-            <!-- Banner -->
-            <tr>
-              <td colspan="2" bgcolor="#eef5e6" style="padding:0;">
-                <img id="newsletterBannerImg" src="/images/categories/banner.png"
-                  data-default-src="/images/categories/banner.png" width="760" style="display:block; width:100%;"
-                  alt="FE News Banner">
-              </td>
-            </tr>
+        <div style="width: 760px; margin: 0 auto;">
+          <div id="newsletterTemplate">
+            <table width="760" cellspacing="0" cellpadding="0" border="0" bgcolor="#eef5e6"
+              style="width:760px; background-color:#eef5e6; font-family:'Calibri', Arial, sans-serif;">
+              <!-- Banner -->
+              <tr>
+                <td colspan="2" bgcolor="#eef5e6" style="padding:0;">
+                  <img id="newsletterBannerImg" src="/images/categories/banner.png"
+                    data-default-src="/images/categories/banner.png" width="760" style="display:block; width:100%;"
+                    alt="FE News Banner">
+                </td>
+              </tr>
 
-            <!-- Sub-header: Text trái / phải -->
-            <tr>
-              <td colspan="2" bgcolor="#eef5e6"
-                style="padding:10px 15px; font-size:15px; font-family:'Calibri', Arial, sans-serif;">
-                <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-                  <tr>
-                    <td align="left" style="text-align:left; font-family:'Calibri', Arial, sans-serif;">
-                      Bản tin nội bộ của Tổ chức Giáo dục FPT
-                    </td>
-                    <td align="right" style="text-align:right; font-family:'Calibri', Arial, sans-serif;">
-                      Số {{ newsletter.id }} {{ published_date_label }}
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
+              <!-- Sub-header: Text trái / phải -->
+              <tr>
+                <td colspan="2" bgcolor="#eef5e6"
+                  style="padding:10px 15px; font-size:15px; font-family:'Calibri', Arial, sans-serif;">
+                  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+                    <tr>
+                      <td align="left" style="text-align:left; font-family:'Calibri', Arial, sans-serif;">
+                        Bản tin nội bộ của Tổ chức Giáo dục FPT
+                      </td>
+                      <td align="right" style="text-align:right; font-family:'Calibri', Arial, sans-serif;">
+                        Số {{ newsletter.id }} {{ published_date_label }}
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
 
-            <!-- Grouped News -->
-            {% for group in groups %}
-            <tr>
-              <td colspan="2" bgcolor="#eef5e6" style="border-top:1px solid #bbb;">
-                {% if group.category.image_url %}
-                <img src="{{ group.category.image_url | safe_image_url }}" height="75"
-                  alt="{{ group.category.category }}" data-image-fallback="true"
-                  data-fallback-src="{{ default_image_url }}" style="display:block;">
-                {% else %}
-                <h3 style="padding:10px 15px; margin:0; font-family:'Calibri', Arial, sans-serif;">{{
-                  group.category.category }}</h3>
-                {% endif %}
-              </td>
-            </tr>
-            {% for news in group.news_items %}
-            <tr>
-              <td valign="top" width="300" bgcolor="#eef5e6" style="width:300px; padding-top:5px;">
-                {% if news.image_url %}
-                <img src="{{ news.image_url | safe_image_url }}" width="300" alt="{{ news.title }}"
-                  style="width:300px; display:block; border:1px solid #ddd;" data-image-fallback="true"
-                  data-fallback-src="{{ default_image_url }}">
-                {% endif %}
-              </td>
-              <td valign="top" bgcolor="#eef5e6"
-                style="padding:5px 10px 0 20px; font-family:'Calibri', Arial, sans-serif;">
-                <div style="font-size:25px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
-                  {{ news.title }}
-                </div>
-                <div style="font-size:20px; line-height:1.5; color:#333; text-align:justify;">
-                  {{ news.summary or "" }}
-                </div>
-                {% if news.source_url %}
-                <div style="margin-top:12px;">
-                  <a href="{{ news.source_url }}" target="_blank" rel="noopener noreferrer"
-                    style="color:#0066cc; font-size:20px; font-weight:bold; text-decoration:none;">
-                    (+) Xem chi tiết
-                  </a>
-                </div>
-                {% endif %}
-              </td>
-            </tr>
-            {% endfor %}
-            {% endfor %}
+              <!-- Grouped News -->
+              {% for group in groups %}
+              <tr>
+                <td colspan="2" bgcolor="#eef5e6" style="border-top:1px solid #bbb;">
+                  {% if group.category.image_url %}
+                  <img src="{{ group.category.image_url | safe_image_url }}" height="75"
+                    alt="{{ group.category.category }}" data-image-fallback="true"
+                    data-fallback-src="{{ default_image_url }}" style="display:block;">
+                  {% else %}
+                  <h3 style="padding:10px 15px; margin:0; font-family:'Calibri', Arial, sans-serif;">{{
+                    group.category.category }}</h3>
+                  {% endif %}
+                </td>
+              </tr>
+              {% for news in group.news_items %}
+              <tr>
+                <td valign="top" width="300" bgcolor="#eef5e6" style="width:300px; padding-top:5px;">
+                  {% if news.image_url %}
+                  <img src="{{ news.image_url | safe_image_url }}" width="300" alt="{{ news.title }}"
+                    style="width:300px; display:block; border:1px solid #ddd;" data-image-fallback="true"
+                    data-fallback-src="{{ default_image_url }}">
+                  {% endif %}
+                </td>
+                <td valign="top" bgcolor="#eef5e6"
+                  style="padding:5px 10px 0 20px; font-family:'Calibri', Arial, sans-serif;">
+                  <div style="font-size:25px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
+                    {{ news.title }}
+                  </div>
+                  <div style="font-size:20px; line-height:1.5; color:#333; text-align:justify;">
+                    {{ news.summary or "" }}
+                  </div>
+                  {% if news.source_url %}
+                  <div style="margin-top:12px;">
+                    <a href="{{ news.source_url }}" target="_blank" rel="noopener noreferrer"
+                      style="color:#0066cc; font-size:20px; font-weight:bold; text-decoration:none;">
+                      (+) Xem chi tiết
+                    </a>
+                  </div>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+              {% endfor %}
 
-            <!-- Uncategorized News -->
-            {% if uncategorized_news | length > 0 %}
-            <tr>
-              <td colspan="2" bgcolor="#eef5e6"
-                style="border-top:1px solid #bbb; padding:10px 15px; font-weight:bold; font-family:'Calibri', Arial, sans-serif;">
-                Khác
-              </td>
-            </tr>
-            {% for news in uncategorized_news %}
-            <tr>
-              <td valign="top" width="300" bgcolor="#eef5e6" style="width:300px; padding-top:5px;">
-                {% if news.image_url %}
-                <img src="{{ news.image_url | safe_image_url }}" width="300" alt="{{ news.title }}"
-                  style="width:300px; display:block; border:1px solid #ddd;" data-image-fallback="true"
-                  data-fallback-src="{{ default_image_url }}">
-                {% endif %}
-              </td>
-              <td valign="top" bgcolor="#eef5e6"
-                style="padding:5px 10px 0 20px; font-family:'Calibri', Arial, sans-serif;">
-                <div style="font-size:16px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
-                  {{ news.title }}
-                </div>
-                <div style="font-size:14px; line-height:1.5; color:#333; text-align:justify;">
-                  {{ news.summary or "" }}
-                </div>
-                {% if news.source_url %}
-                <div style="margin-top:12px;">
-                  <a href="{{ news.source_url }}" target="_blank" rel="noopener noreferrer"
-                    style="color:#0066cc; font-size:14px; font-weight:bold; text-decoration:none;">
-                    (+) Xem chi tiết
-                  </a>
-                </div>
-                {% endif %}
-              </td>
-            </tr>
-            {% endfor %}
-            {% endif %}
+              <!-- Uncategorized News -->
+              {% if uncategorized_news | length > 0 %}
+              <tr>
+                <td colspan="2" bgcolor="#eef5e6"
+                  style="border-top:1px solid #bbb; padding:10px 15px; font-weight:bold; font-family:'Calibri', Arial, sans-serif;">
+                  Khác
+                </td>
+              </tr>
+              {% for news in uncategorized_news %}
+              <tr>
+                <td valign="top" width="300" bgcolor="#eef5e6" style="width:300px; padding-top:5px;">
+                  {% if news.image_url %}
+                  <img src="{{ news.image_url | safe_image_url }}" width="300" alt="{{ news.title }}"
+                    style="width:300px; display:block; border:1px solid #ddd;" data-image-fallback="true"
+                    data-fallback-src="{{ default_image_url }}">
+                  {% endif %}
+                </td>
+                <td valign="top" bgcolor="#eef5e6"
+                  style="padding:5px 10px 0 20px; font-family:'Calibri', Arial, sans-serif;">
+                  <div style="font-size:16px; font-weight:bold; line-height:1.2; margin-bottom:10px;">
+                    {{ news.title }}
+                  </div>
+                  <div style="font-size:14px; line-height:1.5; color:#333; text-align:justify;">
+                    {{ news.summary or "" }}
+                  </div>
+                  {% if news.source_url %}
+                  <div style="margin-top:12px;">
+                    <a href="{{ news.source_url }}" target="_blank" rel="noopener noreferrer"
+                      style="color:#0066cc; font-size:14px; font-weight:bold; text-decoration:none;">
+                      (+) Xem chi tiết
+                    </a>
+                  </div>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+              {% endif %}
 
-            <!-- AI Disclaimer -->
-            <tr id="aiDisclaimerRow">
-              <td colspan="2" align="right" bgcolor="#eef5e6"
-                style="padding:8px 15px; font-family:'Calibri', Arial, sans-serif; font-style:italic; font-weight:bold;">
-                <span id="aiDisclaimerText">Nội dung sử dụng AI</span>
-              </td>
-            </tr>
+              <!-- AI Disclaimer -->
+              <tr id="aiDisclaimerRow">
+                <td colspan="2" align="right" bgcolor="#eef5e6"
+                  style="padding:8px 15px; font-family:'Calibri', Arial, sans-serif; font-style:italic; font-weight:bold;">
+                  <span id="aiDisclaimerText">Nội dung sử dụng AI</span>
+                </td>
+              </tr>
 
-            <!-- Footer -->
-            <tr>
-              <td colspan="2" bgcolor="#eef5e6" style="padding:0;">
-                <img id="newsletterFooterImg" src="/images/categories/footer.png"
-                  data-default-src="/images/categories/footer.png" width="760" style="display:block; width:100%;"
-                  alt="FE News Footer">
-              </td>
-            </tr>
-          </table>
+              <!-- Footer -->
+              <tr>
+                <td colspan="2" bgcolor="#eef5e6" style="padding:0;">
+                  <img id="newsletterFooterImg" src="/images/categories/footer.png"
+                    data-default-src="/images/categories/footer.png" width="760" style="display:block; width:100%;"
+                    alt="FE News Footer">
+                </td>
+              </tr>
+            </table>
+          </div>
         </div>
+
 
         <!-- Controls -->
         <div class="border rounded p-3 mt-3 mb-3 bg-light">
@@ -324,37 +327,7 @@
       setFeedback(defaultNote, false);
     });
 
-    function resolveTrackingUrl(rawInput) {
-      const trimmed = String(rawInput || "").trim();
-      if (!trimmed) {
-        return { url: "", error: null };
-      }
-
-      let candidate = trimmed;
-      if (trimmed.startsWith("<")) {
-        const doc = new DOMParser().parseFromString(trimmed, "text/html");
-        const img = doc.querySelector("img[src]");
-        candidate = img ? String(img.getAttribute("src") || "").trim() : "";
-      }
-
-      try {
-        const parsed = new URL(candidate);
-        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-          return {
-            url: "",
-            error: "Invalid tracking URL. Only http:// or https:// URLs are supported.",
-          };
-        }
-        return { url: parsed.href, error: null };
-      } catch (_err) {
-        return {
-          url: "",
-          error: "Invalid tracking URL. Please paste a valid http:// or https:// URL.",
-        };
-      }
-    }
-
-    function buildExportHtml(trackingUrl) {
+    function buildExportHtml() {
       const exportClone = $("#newsletterTemplate").clone();
       if (!aiToggleEl.is(":checked") || !(aiInputEl.val() || "").trim()) {
         exportClone.find("#aiDisclaimerRow").remove();
@@ -370,34 +343,7 @@
           .removeAttr("data-default-src")
           .removeAttr("data-fallback-applied");
       });
-
-      if (trackingUrl) {
-        const trackingImg = $("<img>").attr({
-          src: trackingUrl,
-          width: "1",
-          height: "1",
-          border: "0",
-          alt: "",
-          style:
-            "display:block;width:1px;height:1px;max-width:1px;max-height:1px;border:0;margin:0;padding:0;opacity:0.01;",
-        });
-        const trackingTd = $("<td>")
-          .attr({
-            colspan: "2",
-            bgcolor: "#eef5e6",
-            style:
-              "padding:0;margin:0;line-height:1px;font-size:1px;mso-line-height-rule:exactly;background-color:#eef5e6;",
-          })
-          .append(trackingImg);
-        const trackingRow = $("<tr>").append(trackingTd);
-        const outerTable = exportClone.children("table").first();
-        const targetBody = outerTable.children("tbody").length
-          ? outerTable.children("tbody").first()
-          : outerTable;
-        targetBody.append(trackingRow);
-      }
-
-      return exportClone.html() || "";
+      return ($("#scriptText").val() || "") + (exportClone.html() || "");
     }
 
     async function copyRichHtmlToClipboard(html) {
@@ -486,21 +432,11 @@
 
     $("#btnCopyTemplate").on("click", async function () {
       const btn = $(this);
-      const { url: trackingUrl, error: trackingErr } = resolveTrackingUrl($("#scriptText").val());
-      if (trackingErr) {
-        setFeedback(trackingErr, true);
-        alert(trackingErr);
-        return;
-      }
-
       const originalHtml = btn.html();
-      const html = buildExportHtml(trackingUrl);
+      const html = buildExportHtml();
       const ok = await copyRichHtmlToClipboard(html);
       publishNewsletterIfNeeded(btn);
       if (ok) {
-        if (trackingUrl) {
-          setFeedback("Copied template with tracking pixel URL.", false);
-        }
         btn.html('<i class="bi bi-check2"></i> Copied!');
         setTimeout(() => btn.html(originalHtml), 1500);
       } else {
